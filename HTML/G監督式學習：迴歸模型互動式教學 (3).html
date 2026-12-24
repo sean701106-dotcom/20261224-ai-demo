@@ -1,0 +1,1130 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>監督式學習：迴歸模型互動式教學 (Regression Models)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            warm: {
+              bg: '#F7F4EF',
+              card: '#FFFFFF',
+              mist: '#D9E4EC',
+              mistLight: '#EBF1F5',
+              taupe: '#8C8071',
+              terra: '#D98A6C',
+              terraDark: '#C47354',
+              ink: '#2F2D2A',
+              border: '#E5DFD5',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      background-color: #F7F4EF;
+      color: #2F2D2A;
+    }
+    .dark body {
+      background-color: #1A1C1E;
+      color: #EDE9E3;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #CFC7BB; border-radius: 4px; }
+    .dark ::-webkit-scrollbar-thumb { background: #4A4D52; }
+    /* Canvas cursor */
+    #regCanvas {
+      cursor: crosshair;
+      touch-action: none;
+    }
+    /* Range slider accent */
+    input[type="range"].terra-slider {
+      accent-color: #D98A6C;
+    }
+    /* Simple syntax highlighting */
+    .tok-kw { color: #e2a478; font-weight: 500; }
+    .tok-str { color: #8ec07c; }
+    .tok-com { color: #928374; font-style: italic; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 bg-[#F7F4EF]/90 dark:bg-[#1A1C1E]/90 backdrop-blur border-b border-[#E5DFD5] dark:border-[#32363B]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-[#D98A6C] flex items-center justify-center text-white font-bold shadow-sm shrink-0 text-sm">
+          Reg
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">監督式學習：迴歸模型互動式教學</h1>
+          <p class="text-[11px] text-[#8C8071] dark:text-[#A89F92] hidden sm:block">Regression Models · 點擊新增資料點 · 即時體會過擬合與正則化</p>
+        </div>
+      </div>
+
+      <button id="themeToggle" class="p-2 rounded-xl border border-[#E5DFD5] dark:border-[#3A3E44] bg-white dark:bg-[#25282C] hover:bg-[#EBF1F5] dark:hover:bg-[#32363B] transition-colors shrink-0" title="切換明亮/深色模式">
+        <svg class="w-5 h-5 hidden dark:block text-[#E5B887]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+        <svg class="w-5 h-5 block dark:hidden text-[#8C8071]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+      </button>
+    </div>
+
+    <!-- 模型切換標籤 (Tabs) -->
+    <nav class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-2 overflow-x-auto pb-3 pt-1" id="modelNav">
+      <!-- 由 JS 動態生成 -->
+    </nav>
+  </header>
+
+  <!-- 主要內容 -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 w-full flex-1 space-y-6">
+
+    <!-- 區塊 1：互動式 HTML5 Canvas 擬合模擬器 -->
+    <section class="bg-white dark:bg-[#23262A] rounded-2xl border border-[#E5DFD5] dark:border-[#32363B] shadow-sm overflow-hidden">
+      <!-- 標題與預設資料集工具列 -->
+      <div class="px-5 py-4 border-b border-[#E5DFD5] dark:border-[#32363B] flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-[#D98A6C]">
+            <span class="w-2 h-2 rounded-full bg-[#D98A6C]"></span>
+            互動式擬合模擬器
+          </span>
+          <h2 id="modelTitle" class="text-xl font-bold mt-0.5">線性迴歸 (Linear Regression)</h2>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <!-- 新增 / 刪除模式切換 -->
+          <div class="flex items-center bg-[#F7F4EF] dark:bg-[#1A1C1E] rounded-xl p-1 text-xs font-medium border border-[#E5DFD5] dark:border-[#32363B] mr-1">
+            <button id="modeAdd" class="px-2.5 py-1 rounded-lg bg-[#D98A6C] text-white shadow-sm transition-all">＋ 新增點</button>
+            <button id="modeDel" class="px-2.5 py-1 rounded-lg text-[#8C8071] dark:text-[#A89F92] hover:bg-[#EBF1F5] dark:hover:bg-[#32363B] transition-all">✕ 刪除點</button>
+          </div>
+
+          <button data-preset="linear" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-xl bg-[#EBF1F5] dark:bg-[#2D353C] hover:bg-[#D9E4EC] dark:hover:bg-[#3A454E] transition-colors">線性趨勢</button>
+          <button data-preset="curve" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-xl bg-[#EBF1F5] dark:bg-[#2D353C] hover:bg-[#D9E4EC] dark:hover:bg-[#3A454E] transition-colors">彎曲資料</button>
+          <button data-preset="outlier" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-xl bg-[#EBF1F5] dark:bg-[#2D353C] hover:bg-[#D9E4EC] dark:hover:bg-[#3A454E] transition-colors">含離群值</button>
+          <button data-preset="random" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-xl border border-[#E5DFD5] dark:border-[#3A3E44] hover:bg-[#F7F4EF] dark:hover:bg-[#32363B] transition-colors">隨機生成</button>
+          <button data-preset="clear" class="preset-btn px-2.5 py-1.5 text-xs font-medium rounded-xl border border-[#E5DFD5] dark:border-[#3A3E44] text-[#C47354] hover:bg-[#FDF2EE] dark:hover:bg-[#3A2823] transition-colors">清空</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-0">
+        <!-- 左側 Canvas 畫布區 -->
+        <div class="lg:col-span-8 p-4 sm:p-5 bg-[#FAF8F5] dark:bg-[#1D2024] flex flex-col gap-3">
+          <div class="w-full aspect-[16/10] relative rounded-xl overflow-hidden border border-[#E5DFD5] dark:border-[#32363B] bg-white dark:bg-[#23262A] shadow-inner">
+            <canvas id="regCanvas" class="w-full h-full block"></canvas>
+            <div class="absolute bottom-2.5 left-3 bg-white/90 dark:bg-[#23262A]/90 backdrop-blur px-2.5 py-1 rounded-lg text-[11px] text-[#8C8071] dark:text-[#A89F92] border border-[#E5DFD5] dark:border-[#32363B] pointer-events-none">
+              左鍵新增資料點 · 右鍵可直接刪除點
+            </div>
+          </div>
+
+          <!-- 擬合方程式顯示條 -->
+          <div class="bg-[#EBF1F5] dark:bg-[#2A3138] border border-[#D9E4EC] dark:border-[#3A454E] rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-[#5E7080] dark:text-[#9CB0C0] shrink-0">擬合方程式：</span>
+            <code id="equationDisplay" class="font-mono text-xs sm:text-sm text-[#2F2D2A] dark:text-[#EDE9E3] break-all">y = ...</code>
+          </div>
+        </div>
+
+        <!-- 右側超參數控制面板與即時指標 -->
+        <div class="lg:col-span-4 p-5 border-t lg:border-t-0 lg:border-l border-[#E5DFD5] dark:border-[#32363B] flex flex-col justify-between gap-5">
+          <div class="space-y-5">
+            <!-- 視覺輔助開關 -->
+            <div class="space-y-2.5">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#8C8071] dark:text-[#A89F92]">視覺輔助顯示</h3>
+              <label class="flex items-center justify-between cursor-pointer text-sm">
+                <span>顯示殘差線 (Residuals)</span>
+                <input type="checkbox" id="toggleResiduals" checked class="w-4 h-4 accent-[#D98A6C] rounded cursor-pointer">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-sm">
+                <span>顯示 MSE 平方誤差方塊</span>
+                <input type="checkbox" id="toggleSquares" class="w-4 h-4 accent-[#D98A6C] rounded cursor-pointer">
+              </label>
+            </div>
+
+            <!-- 超參數滑桿 -->
+            <div class="space-y-4 pt-4 border-t border-[#E5DFD5] dark:border-[#32363B]">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#8C8071] dark:text-[#A89F92]">超參數調整</h3>
+
+              <!-- 多項式階數 Degree -->
+              <div class="space-y-1.5">
+                <div class="flex justify-between text-xs font-medium">
+                  <span>多項式階數 (Degree)</span>
+                  <span id="degreeVal" class="font-mono font-bold text-[#D98A6C]">1 階</span>
+                </div>
+                <input type="range" id="degreeSlider" min="1" max="6" step="1" value="1" class="terra-slider w-full h-1.5 bg-[#E5DFD5] dark:bg-[#3A3E44] rounded-lg appearance-none cursor-pointer">
+                <div class="flex justify-between text-[10px] text-[#8C8071] dark:text-[#A89F92]">
+                  <span>簡單 (線性)</span>
+                  <span>複雜 (易過擬合)</span>
+                </div>
+              </div>
+
+              <!-- 正則化強度 Alpha (Ridge / Lasso 時顯示) -->
+              <div id="alphaGroup" class="space-y-1.5 hidden">
+                <div class="flex justify-between text-xs font-medium">
+                  <span>正則化強度 α (Alpha)</span>
+                  <span id="alphaVal" class="font-mono font-bold text-[#D98A6C]">1.00</span>
+                </div>
+                <input type="range" id="alphaSlider" min="-2" max="2" step="0.05" value="0" class="terra-slider w-full h-1.5 bg-[#E5DFD5] dark:bg-[#3A3E44] rounded-lg appearance-none cursor-pointer">
+                <div class="flex justify-between text-[10px] text-[#8C8071] dark:text-[#A89F92]">
+                  <span>0.01 (弱懲罰)</span>
+                  <span>100 (強懲罰)</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 即時指標儀表板 -->
+            <div class="space-y-2.5 pt-4 border-t border-[#E5DFD5] dark:border-[#32363B]">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#8C8071] dark:text-[#A89F92]">即時評估指標</h3>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-[#F7F4EF] dark:bg-[#1A1C1E] rounded-xl p-3 border border-[#E5DFD5] dark:border-[#32363B]">
+                  <div class="text-[11px] text-[#8C8071] dark:text-[#A89F92]">R² 決定係數</div>
+                  <div id="metricR2" class="text-xl font-bold font-mono text-[#D98A6C] mt-0.5">--</div>
+                </div>
+                <div class="bg-[#F7F4EF] dark:bg-[#1A1C1E] rounded-xl p-3 border border-[#E5DFD5] dark:border-[#32363B]">
+                  <div class="text-[11px] text-[#8C8071] dark:text-[#A89F92]">MSE 均方誤差</div>
+                  <div id="metricMSE" class="text-xl font-bold font-mono mt-0.5">--</div>
+                </div>
+                <div class="bg-[#F7F4EF] dark:bg-[#1A1C1E] rounded-xl p-3 border border-[#E5DFD5] dark:border-[#32363B]">
+                  <div class="text-[11px] text-[#8C8071] dark:text-[#A89F92]">RMSE 均方根</div>
+                  <div id="metricRMSE" class="text-lg font-bold font-mono mt-0.5">--</div>
+                </div>
+                <div class="bg-[#F7F4EF] dark:bg-[#1A1C1E] rounded-xl p-3 border border-[#E5DFD5] dark:border-[#32363B]">
+                  <div class="text-[11px] text-[#8C8071] dark:text-[#A89F92]">MAE 平均絕對</div>
+                  <div id="metricMAE" class="text-lg font-bold font-mono mt-0.5">--</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 特徵權重係數視覺化長條圖 -->
+          <div class="pt-4 border-t border-[#E5DFD5] dark:border-[#32363B] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-[#8C8071] dark:text-[#A89F92]">特徵權重係數 (w₁ ~ w_d)</h3>
+              <span id="zeroCountBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-[#EBF1F5] dark:bg-[#2A3138] text-[#5E7080] dark:text-[#9CB0C0] font-medium"></span>
+            </div>
+            <div id="weightsChart" class="space-y-2">
+              <!-- 由 JS 動態生成 -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 區塊 2：核心原理、生活比喻與運作步驟 -->
+    <section class="bg-white dark:bg-[#23262A] rounded-2xl border border-[#E5DFD5] dark:border-[#32363B] shadow-sm p-5 sm:p-6">
+      <div class="mb-4">
+        <span class="text-xs font-semibold tracking-wider text-[#D98A6C]">核心原理與直覺</span>
+        <h3 class="text-lg font-bold mt-0.5">運作機制、損失函數與步驟</h3>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-6">
+        <div class="md:col-span-7 space-y-4">
+          <div id="theoryText" class="text-sm leading-relaxed space-y-3 opacity-90"></div>
+
+          <div class="pt-2">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-[#8C8071] dark:text-[#A89F92] mb-2.5">運作步驟 (Step-by-Step)</h4>
+            <ol id="stepsList" class="space-y-2 text-sm opacity-90"></ol>
+          </div>
+        </div>
+
+        <div class="md:col-span-5 space-y-4">
+          <div class="bg-[#23262A] dark:bg-[#16181B] text-[#F2EFE9] rounded-xl p-4 font-mono text-xs sm:text-sm leading-relaxed border border-[#3A3E44] shadow-inner">
+            <div class="text-[10px] uppercase tracking-wider text-[#A89F92] mb-1.5 font-sans">損失函數 (Loss Function)</div>
+            <div id="theoryFormula" class="whitespace-pre-wrap"></div>
+          </div>
+
+          <div class="bg-[#EBF1F5] dark:bg-[#2A3138] border border-[#D9E4EC] dark:border-[#3A454E] rounded-xl p-4 text-sm leading-relaxed">
+            <div class="font-bold text-[#4B5D6B] dark:text-[#B5C8D6] mb-1">💡 生活化比喻</div>
+            <div id="theoryAnalogy" class="opacity-90"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 區塊 3：優缺點雙欄卡片 -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div class="bg-white dark:bg-[#23262A] rounded-2xl border border-[#D9E4EC] dark:border-[#3A454E] shadow-sm p-5">
+        <div class="flex items-center gap-2 mb-3">
+          <div class="w-7 h-7 rounded-lg bg-[#EBF1F5] dark:bg-[#2D3A45] text-[#4A6B82] dark:text-[#9FC0D6] flex items-center justify-center font-bold">✓</div>
+          <h3 class="text-base font-bold">優點與適用場景</h3>
+        </div>
+        <ul id="prosList" class="space-y-2.5 text-sm opacity-90"></ul>
+      </div>
+
+      <div class="bg-white dark:bg-[#23262A] rounded-2xl border border-[#EAD4C9] dark:border-[#4D382F] shadow-sm p-5">
+        <div class="flex items-center gap-2 mb-3">
+          <div class="w-7 h-7 rounded-lg bg-[#FDF2EE] dark:bg-[#3F2B23] text-[#C47354] dark:text-[#E6A287] flex items-center justify-center font-bold">✕</div>
+          <h3 class="text-base font-bold">缺點與注意事項</h3>
+        </div>
+        <ul id="consList" class="space-y-2.5 text-sm opacity-90"></ul>
+      </div>
+    </section>
+
+    <!-- 區塊 4：Python scikit-learn 程式碼展示 -->
+    <section class="bg-white dark:bg-[#23262A] rounded-2xl border border-[#E5DFD5] dark:border-[#32363B] shadow-sm overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[#E5DFD5] dark:border-[#32363B] flex items-center justify-between gap-3">
+        <div>
+          <span class="text-xs font-semibold tracking-wider text-[#D98A6C]">實戰程式碼</span>
+          <h3 class="text-base font-bold">Python (Scikit-learn) 範例</h3>
+        </div>
+        <button id="copyCodeBtn" class="px-3.5 py-1.5 rounded-xl bg-[#F7F4EF] dark:bg-[#1A1C1E] hover:bg-[#D98A6C] hover:text-white border border-[#E5DFD5] dark:border-[#3A3E44] text-xs font-semibold transition-all flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+          <span id="copyBtnText">一鍵複製</span>
+        </button>
+      </div>
+      <div class="bg-[#23262A] dark:bg-[#16181B] text-[#EDE9E3] p-5 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed">
+        <pre><code id="codeBlock"></code></pre>
+      </div>
+    </section>
+
+    <!-- 區塊 5：三大迴歸模型綜合比較表 -->
+    <section class="bg-white dark:bg-[#23262A] rounded-2xl border border-[#E5DFD5] dark:border-[#32363B] shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-[#E5DFD5] dark:border-[#32363B]">
+        <span class="text-xs font-semibold tracking-wider text-[#D98A6C]">總覽比較</span>
+        <h3 class="text-lg font-bold mt-0.5">三大迴歸模型綜合比較表</h3>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-[#EBF1F5] dark:bg-[#2A3138] text-[#4B5D6B] dark:text-[#C5D5E2] text-xs uppercase">
+            <tr>
+              <th class="px-5 py-3 font-semibold">模型名稱</th>
+              <th class="px-4 py-3 font-semibold">損失函數懲罰項</th>
+              <th class="px-4 py-3 font-semibold">係數會歸零嗎？</th>
+              <th class="px-4 py-3 font-semibold">特徵選擇能力</th>
+              <th class="px-4 py-3 font-semibold">多重共線性處理</th>
+              <th class="px-4 py-3 font-semibold">主要適用情境</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[#E5DFD5] dark:divide-[#32363B]">
+            <tr class="hover:bg-[#FAF8F5] dark:hover:bg-[#2A2D32]">
+              <td class="px-5 py-3.5 font-semibold text-[#D98A6C]">線性迴歸 (OLS)</td>
+              <td class="px-4 py-3.5 font-mono text-xs">無</td>
+              <td class="px-4 py-3.5">不會</td>
+              <td class="px-4 py-3.5">無</td>
+              <td class="px-4 py-3.5">差（係數易發散）</td>
+              <td class="px-4 py-3.5">特徵少、關係單純、基準模型</td>
+            </tr>
+            <tr class="hover:bg-[#FAF8F5] dark:hover:bg-[#2A2D32]">
+              <td class="px-5 py-3.5 font-semibold text-[#D98A6C]">Ridge (L2)</td>
+              <td class="px-4 py-3.5 font-mono text-xs">α · ∑ wⱼ²</td>
+              <td class="px-4 py-3.5">不會（只平滑趨近於 0）</td>
+              <td class="px-4 py-3.5">無（保留所有特徵）</td>
+              <td class="px-4 py-3.5">極佳（穩定權重）</td>
+              <td class="px-4 py-3.5">多數特徵都有影響力、有共線性</td>
+            </tr>
+            <tr class="hover:bg-[#FAF8F5] dark:hover:bg-[#2A2D32]">
+              <td class="px-5 py-3.5 font-semibold text-[#D98A6C]">Lasso (L1)</td>
+              <td class="px-4 py-3.5 font-mono text-xs">α · ∑ |wⱼ|</td>
+              <td class="px-4 py-3.5"><span class="px-2 py-0.5 rounded-full bg-[#FDF2EE] dark:bg-[#3F2B23] text-[#C47354] dark:text-[#E6A287] text-xs font-semibold">會（產生稀疏解）</span></td>
+              <td class="px-4 py-3.5">強（自動剔除無關特徵）</td>
+              <td class="px-4 py-3.5">中等（傾向隨機留一個）</td>
+              <td class="px-4 py-3.5">高維稀疏資料、需要自動選特徵</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 區塊 6：簡短互動小測驗 -->
+    <section class="bg-white dark:bg-[#23262A] rounded-2xl border border-[#E5DFD5] dark:border-[#32363B] shadow-sm p-5 sm:p-6">
+      <div class="mb-4 flex items-center justify-between gap-2">
+        <div>
+          <span class="text-xs font-semibold tracking-wider text-[#D98A6C]">學習驗收</span>
+          <h3 class="text-lg font-bold mt-0.5">互動小測驗（3 題）</h3>
+        </div>
+        <div id="quizScore" class="text-xs font-semibold px-3 py-1.5 rounded-full bg-[#EBF1F5] dark:bg-[#2A3138] text-[#4B5D6B] dark:text-[#C5D5E2]">
+          已答對 0 / 3 題
+        </div>
+      </div>
+
+      <div id="quizContainer" class="space-y-4">
+        <!-- 由 JS 動態生成 -->
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-[#E5DFD5] dark:border-[#32363B] py-5 text-center text-xs text-[#8C8071] dark:text-[#A89F92]">
+    監督式學習：迴歸模型互動式教學 · 純前端即時運算示範 (HTML5 Canvas + Vanilla JS)
+  </footer>
+
+  <script>
+    // ==========================================
+    // 1. 三大迴歸模型內容與資料定義
+    // ==========================================
+    const MODELS = {
+      ols: {
+        id: 'ols',
+        short: '線性迴歸 (OLS)',
+        name: '線性迴歸 (Linear Regression)',
+        theory: `
+          <p><strong>線性迴歸 (Ordinary Least Squares, OLS)</strong> 是最經典的監督式學習迴歸演算法。它假設目標值 <code>y</code> 與特徵 <code>x</code> 之間存在線性關係，並透過最小化<strong>所有資料點的平方誤差總和 (MSE)</strong> 來尋找最佳擬合直線或曲線。</p>
+          <p>當你把上方的「多項式階數 (Degree)」調高時，模型會變得更彎曲以硬記每個資料點。若階數過高，訓練誤差會很小，但曲線會劇烈震盪，這就是典型的<strong>過擬合 (Overfitting)</strong>。</p>
+        `,
+        formula: `L(w) = (1 / n) · ∑ (yᵢ - ŷᵢ)²\n\n正規方程式求解:\nw = (XᵀX)⁻¹ Xᵀy`,
+        analogy: '就像在散亂的釘子之間拉一條「彈力繩」：每個資料點都會用橡皮筋把線往自己拉，最後線會停在所有橡皮筋總拉力（平方誤差）最小、大家都最勉強滿意的位置。',
+        steps: [
+          '定義模型形式：ŷ = b + w₁x + w₂x² + … + w_d xᵈ。',
+          '計算預測值 ŷ 與真實值 y 之間的殘差 (y - ŷ)。',
+          '將殘差平方並取平均，得到均方誤差 (MSE)。',
+          '透過正規方程式或梯度下降，找出使 MSE 最小的權重 w 與截距 b。'
+        ],
+        pros: [
+          '原理清晰、計算速度極快，且有封閉解析解（正規方程式）。',
+          '權重係數具備極高的可解釋性，能直接看出特徵對目標的影響方向與大小。',
+          '非常適合作為所有迴歸任務的第一個基準模型 (Baseline)。'
+        ],
+        cons: [
+          '對<strong>離群值 (Outliers)</strong> 非常敏感（因為誤差被平方放大）。',
+          '當特徵間存在高度共線性或階數過高時，權重容易變得極大且不穩定。',
+          '本身沒有正則化機制，容易在複雜資料或小樣本上發生過擬合。'
+        ],
+        code: `import numpy as np
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.linear_model import LinearRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.metrics import r2_score, mean_squared_error
+
+# 1. 建立模擬資料
+X = np.linspace(-3, 3, 40).reshape(-1, 1)
+y = 0.8 * X.ravel() + 1.5 + np.random.randn(40) * 0.6
+
+# 2. 建立多項式線性迴歸 Pipeline (degree=1 為直線)
+model = make_pipeline(
+    PolynomialFeatures(degree=1, include_bias=False),
+    StandardScaler(),
+    LinearRegression()
+)
+model.fit(X, y)
+
+# 3. 預測與評估
+y_pred = model.predict(X)
+print(f"R² 分數: {r2_score(y, y_pred):.4f}")
+print(f"MSE 誤差: {mean_squared_error(y, y_pred):.4f}")`
+      },
+      ridge: {
+        id: 'ridge',
+        short: 'Ridge (L2 正則化)',
+        name: 'Ridge 迴歸 (L2 正則化)',
+        theory: `
+          <p><strong>Ridge 迴歸</strong>在線性迴歸的損失函數中，額外加上了所有權重<strong>平方和的懲罰項 (L2 Penalty)</strong>。這強迫模型在「擬合資料」與「保持權重不要太大」之間取得平衡。</p>
+          <p>注意到我們<strong>不會懲罰截距項 b</strong>，只對特徵權重 w₁ ~ w_d 施加懲罰。隨著正則化強度 <code>α (Alpha)</code> 增加，右方的權重長條圖會<strong>平滑地縮小</strong>，但幾乎不會剛好等於 0。</p>
+        `,
+        formula: `L(w) = (1 / n) · ∑ (yᵢ - ŷᵢ)² + α · ∑ wⱼ²\n\n正規方程式求解 (I₀ 為不懲罰截距的單位矩陣):\nw = (XᵀX + α I₀)⁻¹ Xᵀy`,
+        analogy: '就像給過度自信的學生戴上「緊箍咒」：你可以努力追求高分（低誤差），但不能為了死背考題而把自己的參數調得太誇張，強迫曲線保持平穩謙虛。',
+        steps: [
+          '將所有輸入特徵進行標準化 (Standardization)，確保懲罰公平。',
+          '在原本的 MSE 損失函數後方加上 L2 懲罰項 α · ∑ wⱼ²。',
+          '透過修正後的正規方程式 (XᵀX + α I₀)⁻¹ Xᵀy 求解唯一最佳解。',
+          '使用交叉驗證 (Cross-Validation) 挑選最合適的 α 值。'
+        ],
+        pros: [
+          '能有效防止高階多項式或小樣本資料的<strong>過擬合</strong>。',
+          '加入 α I₀ 後矩陣必定可逆，完美解決<strong>多重共線性</strong>問題。',
+          '依然保留封閉解析解，計算非常穩定且快速。'
+        ],
+        cons: [
+          '無法將不重要的特徵權重直接壓到 0，因此<strong>不具備特徵選擇能力</strong>。',
+          '需要額外調整超參數 α（通常使用對數尺度搜尋）。',
+          '訓練前<strong>必須標準化特徵</strong>，否則尺度大的特徵會受不公平的懲罰。'
+        ],
+        code: `import numpy as np
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import make_pipeline
+from sklearn.metrics import r2_score
+
+# 1. 建立彎曲資料
+X = np.linspace(-3, 3, 40).reshape(-1, 1)
+y = np.sin(X.ravel()) + np.random.randn(40) * 0.25
+
+# 2. 建立 Ridge 迴歸 (alpha 越大，曲線越平滑)
+model = make_pipeline(
+    PolynomialFeatures(degree=5, include_bias=False),
+    StandardScaler(),
+    Ridge(alpha=1.0)
+)
+model.fit(X, y)
+
+# 3. 檢視結果與權重
+print(f"R² 分數: {r2_score(y, model.predict(X)):.4f}")
+print("權重係數 w:", np.round(model.named_steps['ridge'].coef_, 3))`
+      },
+      lasso: {
+        id: 'lasso',
+        short: 'Lasso (L1 正則化)',
+        name: 'Lasso 迴歸 (L1 正則化)',
+        theory: `
+          <p><strong>Lasso 迴歸</strong>在損失函數中加入的是權重<strong>絕對值總和的懲罰項 (L1 Penalty)</strong>。由於絕對值函數在 0 點處有尖角（不可微分），我們採用<strong>座標下降法 (Coordinate Descent)</strong> 配合軟閾值 (Soft-thresholding) 函數來求解。</p>
+          <p>Lasso 最大的特色是能將貢獻不足的權重<strong>直接壓縮到精確的 0</strong>（產生稀疏解），因此它不僅能抑制過擬合，還能自動幫你做<strong>特徵選擇</strong>！</p>
+        `,
+        formula: `L(w) = (1 / 2n) · ∑ (yᵢ - ŷᵢ)² + α · ∑ |wⱼ|\n\n軟閾值更新 (Soft-thresholding):\nS(z, λ) = sign(z) · max(0, |z| - λ)`,
+        analogy: '就像搬家時進行「斷捨離」：Ridge 是把每件衣服都摺小塞進行李箱（全部保留但變小）；而 Lasso 是只要發現某件衣服用不太到，就直接果斷丟掉（權重歸零）！',
+        steps: [
+          '將輸入特徵標準化，避免尺度差異影響 L1 懲罰。',
+          '初始化所有權重 wⱼ = 0。',
+          '使用座標下降法：固定其他權重，輪流對單一 wⱼ 計算與殘差的相關性並套用軟閾值函數 S(z, α)。',
+          '重複迭代直到收斂；被壓到門檻內的係數會直接變成精確的 0。'
+        ],
+        pros: [
+          '能產生<strong>稀疏解 (Sparse Solution)</strong>，自動將無關特徵的權重歸零，達成特徵選擇。',
+          '模型更精簡、易於解釋，特別適合高維度資料（特徵數 > 樣本數）。',
+          '同樣能有效抑制高階模型的過擬合現象。'
+        ],
+        cons: [
+          '沒有封閉解析解，必須透過迭代最佳化演算法（如座標下降法）求解。',
+          '當兩個特徵高度相關時，Lasso 傾向只保留其中一個而把另一個歸零，選擇可能不穩定。',
+          '同樣<strong>必須事先進行特徵標準化</strong>。'
+        ],
+        code: `import numpy as np
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.linear_model import Lasso
+from sklearn.pipeline import make_pipeline
+from sklearn.metrics import r2_score
+
+# 1. 建立彎曲資料
+X = np.linspace(-3, 3, 40).reshape(-1, 1)
+y = np.sin(X.ravel()) + np.random.randn(40) * 0.25
+
+# 2. 建立 Lasso 迴歸 (L1 懲罰會將部分係數直接歸零)
+model = make_pipeline(
+    PolynomialFeatures(degree=5, include_bias=False),
+    StandardScaler(),
+    Lasso(alpha=0.05, max_iter=5000)
+)
+model.fit(X, y)
+
+# 3. 檢視結果與歸零係數數量
+coefs = model.named_steps['lasso'].coef_
+print(f"R² 分數: {r2_score(y, model.predict(X)):.4f}")
+print("權重係數 w:", np.round(coefs, 3))
+print(f"已歸零的特徵數: {np.sum(coefs == 0)} / {len(coefs)}")`
+      }
+    };
+
+    const QUIZ = [
+      {
+        q: '1. 當你在高階多項式迴歸中發現訓練誤差極低，但預測曲線劇烈震盪時，這代表模型發生了什麼現象？',
+        options: ['欠擬合 (Underfitting)', '過擬合 (Overfitting)', '多重共線性消失'],
+        answer: 1,
+        explain: '過擬合代表模型過度記住了訓練資料中的雜訊，導致在複雜的曲線震盪下失去了對新資料的泛化能力。'
+      },
+      {
+        q: '2. 相較於 Ridge 迴歸，Lasso 迴歸 (L1 正則化) 最顯著的特性是什麼？',
+        options: ['不會對權重進行任何懲罰', '可以將不重要特徵的權重直接壓縮到精確的 0', '只適用於分類問題'],
+        answer: 1,
+        explain: 'Lasso 使用絕對值懲罰項 (L1)，透過軟閾值更新會產生稀疏解，將貢獻小的特徵係數直接歸零，達成自動特徵選擇。'
+      },
+      {
+        q: '3. 在使用 Ridge 或 Lasso 迴歸之前，為什麼通常需要對特徵進行「標準化 (Standardization)」？',
+        options: ['讓懲罰項能公平地對待不同數值尺度的特徵', '讓資料點變成類別標籤', '因為正規方程式只接受整數'],
+        answer: 0,
+        explain: '若不標準化，數值範圍較大的特徵其權重通常較小，受到的懲罰會與數值範圍小的特徵不成比例，導致結果失真。'
+      }
+    ];
+
+    // ==========================================
+    // 2. 狀態與畫布座標轉換
+    // ==========================================
+    let currentModel = 'ols';
+    let interactionMode = 'add'; // 'add' | 'del'
+    let degree = 1;
+    let alpha = 1.0;
+    let showResiduals = true;
+    let showSquares = false;
+    let points = []; // [{x: -1..1, y: -1..1}]
+    let fitResult = null; // { intercept, weights, means, stds, predict }
+
+    const canvas = document.getElementById('regCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      render();
+    }
+
+    function dataToScreen(x, y) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const pad = 28;
+      return {
+        sx: pad + ((x + 1) / 2) * (w - pad * 2),
+        sy: pad + ((1 - y) / 2) * (h - pad * 2)
+      };
+    }
+
+    function screenToData(sx, sy) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const pad = 28;
+      return {
+        x: ((sx - pad) / (w - pad * 2)) * 2 - 1,
+        y: 1 - ((sy - pad) / (h - pad * 2)) * 2
+      };
+    }
+
+    const clamp = (v, lo = -0.95, hi = 0.95) => Math.max(lo, Math.min(hi, v));
+
+    // ==========================================
+    // 3. 預設資料集
+    // ==========================================
+    function loadPreset(type) {
+      points = [];
+      if (type === 'clear') {
+        updateModelAndRender();
+        return;
+      }
+      if (type === 'linear') {
+        for (let i = 0; i < 18; i++) {
+          const x = -0.85 + (i / 17) * 1.7 + (Math.random() - 0.5) * 0.06;
+          const y = 0.65 * x + 0.05 + (Math.random() - 0.5) * 0.24;
+          points.push({ x: clamp(x), y: clamp(y) });
+        }
+      } else if (type === 'curve') {
+        for (let i = 0; i < 20; i++) {
+          const x = -0.88 + (i / 19) * 1.76;
+          const y = 0.55 * Math.sin(x * Math.PI * 1.1) + (Math.random() - 0.5) * 0.2;
+          points.push({ x: clamp(x), y: clamp(y) });
+        }
+      } else if (type === 'outlier') {
+        for (let i = 0; i < 15; i++) {
+          const x = -0.8 + (i / 14) * 1.6;
+          const y = 0.5 * x - 0.1 + (Math.random() - 0.5) * 0.16;
+          points.push({ x: clamp(x), y: clamp(y) });
+        }
+        // 加入兩個明顯離群值
+        points.push({ x: -0.5, y: 0.78 });
+        points.push({ x: 0.65, y: -0.78 });
+      } else if (type === 'random') {
+        const slope = (Math.random() - 0.5) * 1.4;
+        const curve = (Math.random() - 0.5) * 0.8;
+        for (let i = 0; i < 20; i++) {
+          const x = (Math.random() - 0.5) * 1.75;
+          const y = slope * x + curve * x * x + (Math.random() - 0.5) * 0.35;
+          points.push({ x: clamp(x), y: clamp(y) });
+        }
+      }
+      updateModelAndRender();
+    }
+
+    // ==========================================
+    // 4. 純前端數學求解：OLS / Ridge / Lasso
+    // ==========================================
+    function buildStandardizedPolyFeatures(pts, deg) {
+      const n = pts.length;
+      const rawX = pts.map(p => {
+        const row = [];
+        for (let d = 1; d <= deg; d++) row.push(Math.pow(p.x, d));
+        return row;
+      });
+      const means = new Array(deg).fill(0);
+      const stds = new Array(deg).fill(1);
+      for (let j = 0; j < deg; j++) {
+        let sum = 0;
+        for (let i = 0; i < n; i++) sum += rawX[i][j];
+        means[j] = sum / n;
+        let sq = 0;
+        for (let i = 0; i < n; i++) sq += Math.pow(rawX[i][j] - means[j], 2);
+        const s = Math.sqrt(sq / n);
+        stds[j] = s > 1e-8 ? s : 1;
+      }
+      const X = rawX.map(row => row.map((v, j) => (v - means[j]) / stds[j]));
+      return { X, means, stds };
+    }
+
+    // 高斯消去法求解線性方程組 A w = b
+    function solveLinearSystem(A, b) {
+      const m = b.length;
+      const M = A.map((row, i) => [...row, b[i]]);
+      for (let i = 0; i < m; i++) {
+        let maxRow = i;
+        for (let k = i + 1; k < m; k++) {
+          if (Math.abs(M[k][i]) > Math.abs(M[maxRow][i])) maxRow = k;
+        }
+        [M[i], M[maxRow]] = [M[maxRow], M[i]];
+        const pivot = Math.abs(M[i][i]) < 1e-10 ? 1e-10 : M[i][i];
+        for (let k = i + 1; k < m; k++) {
+          const factor = M[k][i] / pivot;
+          for (let j = i; j <= m; j++) M[k][j] -= factor * M[i][j];
+        }
+      }
+      const x = new Array(m).fill(0);
+      for (let i = m - 1; i >= 0; i--) {
+        let sum = M[i][m];
+        for (let j = i + 1; j < m; j++) sum -= M[i][j] * x[j];
+        x[i] = sum / (Math.abs(M[i][i]) < 1e-10 ? 1e-10 : M[i][i]);
+      }
+      return x;
+    }
+
+    function fitOLSOrRidge(pts, deg, lambdaVal) {
+      const n = pts.length;
+      const { X, means, stds } = buildStandardizedPolyFeatures(pts, deg);
+      const yMean = pts.reduce((a, p) => a + p.y, 0) / n;
+      const yc = pts.map(p => p.y - yMean);
+
+      // A = X^T X + lambda * I, b = X^T yc
+      const A = Array.from({ length: deg }, () => new Array(deg).fill(0));
+      const b = new Array(deg).fill(0);
+      for (let j = 0; j < deg; j++) {
+        for (let k = 0; k < deg; k++) {
+          let sum = 0;
+          for (let i = 0; i < n; i++) sum += X[i][j] * X[i][k];
+          A[j][k] = sum + (j === k ? lambdaVal + 1e-6 : 0);
+        }
+        let sumb = 0;
+        for (let i = 0; i < n; i++) sumb += X[i][j] * yc[i];
+        b[j] = sumb;
+      }
+
+      const weights = solveLinearSystem(A, b);
+      const intercept = yMean;
+
+      const predict = x => {
+        let yHat = intercept;
+        for (let j = 0; j < deg; j++) {
+          const z = (Math.pow(x, j + 1) - means[j]) / stds[j];
+          yHat += weights[j] * z;
+        }
+        return yHat;
+      };
+      return { intercept, weights, means, stds, predict };
+    }
+
+    // Lasso: Coordinate Descent with Soft-Thresholding
+    function softThreshold(z, lambda) {
+      if (z > lambda) return z - lambda;
+      if (z < -lambda) return z + lambda;
+      return 0;
+    }
+
+    function fitLasso(pts, deg, alphaVal) {
+      const n = pts.length;
+      const { X, means, stds } = buildStandardizedPolyFeatures(pts, deg);
+      const yMean = pts.reduce((a, p) => a + p.y, 0) / n;
+      const yc = pts.map(p => p.y - yMean);
+
+      const weights = new Array(deg).fill(0);
+      // 縮放 alpha 以貼近視覺直覺 (特徵已標準化，y 在 -1..1)
+      const effLambda = alphaVal * 0.08;
+
+      for (let iter = 0; iter < 400; iter++) {
+        let maxChange = 0;
+        for (let j = 0; j < deg; j++) {
+          const oldW = weights[j];
+          let rho = 0;
+          let zNorm = 0;
+          for (let i = 0; i < n; i++) {
+            let predOther = 0;
+            for (let k = 0; k < deg; k++) {
+              if (k !== j) predOther += weights[k] * X[i][k];
+            }
+            rho += X[i][j] * (yc[i] - predOther);
+            zNorm += X[i][j] * X[i][j];
+          }
+          if (zNorm > 1e-8) {
+            weights[j] = softThreshold(rho / n, effLambda) / (zNorm / n);
+          } else {
+            weights[j] = 0;
+          }
+          maxChange = Math.max(maxChange, Math.abs(weights[j] - oldW));
+        }
+        if (maxChange < 1e-6) break;
+      }
+
+      const intercept = yMean;
+      const predict = x => {
+        let yHat = intercept;
+        for (let j = 0; j < deg; j++) {
+          const z = (Math.pow(x, j + 1) - means[j]) / stds[j];
+          yHat += weights[j] * z;
+        }
+        return yHat;
+      };
+      return { intercept, weights, means, stds, predict };
+    }
+
+    function updateModelAndRender() {
+      if (points.length >= 2) {
+        if (currentModel === 'ols') fitResult = fitOLSOrRidge(points, degree, 0);
+        else if (currentModel === 'ridge') fitResult = fitOLSOrRidge(points, degree, alpha);
+        else if (currentModel === 'lasso') fitResult = fitLasso(points, degree, alpha);
+      } else {
+        fitResult = null;
+      }
+      updateMetricsAndWeights();
+      render();
+    }
+
+    // ==========================================
+    // 5. 更新指標、方程式與權重長條圖
+    // ==========================================
+    function updateMetricsAndWeights() {
+      const r2El = document.getElementById('metricR2');
+      const mseEl = document.getElementById('metricMSE');
+      const rmseEl = document.getElementById('metricRMSE');
+      const maeEl = document.getElementById('metricMAE');
+      const eqEl = document.getElementById('equationDisplay');
+      const chart = document.getElementById('weightsChart');
+      const zeroBadge = document.getElementById('zeroCountBadge');
+
+      if (!fitResult || points.length < 2) {
+        r2El.textContent = '--';
+        mseEl.textContent = '--';
+        rmseEl.textContent = '--';
+        maeEl.textContent = '--';
+        eqEl.textContent = '請至少在畫布上新增 2 個資料點';
+        chart.innerHTML = '<div class="text-xs text-[#8C8071]">尚無足夠資料</div>';
+        zeroBadge.textContent = '';
+        return;
+      }
+
+      const n = points.length;
+      const yMean = points.reduce((a, p) => a + p.y, 0) / n;
+      let ssRes = 0, ssTot = 0, absSum = 0;
+      for (const p of points) {
+        const yHat = fitResult.predict(p.x);
+        const err = p.y - yHat;
+        ssRes += err * err;
+        ssTot += Math.pow(p.y - yMean, 2);
+        absSum += Math.abs(err);
+      }
+      const mse = ssRes / n;
+      const rmse = Math.sqrt(mse);
+      const mae = absSum / n;
+      const r2 = ssTot > 1e-8 ? 1 - ssRes / ssTot : 1;
+
+      r2El.textContent = r2.toFixed(3);
+      mseEl.textContent = mse.toFixed(3);
+      rmseEl.textContent = rmse.toFixed(3);
+      maeEl.textContent = mae.toFixed(3);
+
+      // 顯示標準化後的擬合方程式
+      let eq = `ŷ = ${fitResult.intercept.toFixed(2)}`;
+      fitResult.weights.forEach((w, i) => {
+        if (Math.abs(w) < 1e-4) return;
+        const sign = w >= 0 ? ' + ' : ' - ';
+        const term = i === 0 ? 'z' : `z^${i + 1}`;
+        eq += `${sign}${Math.abs(w).toFixed(2)}${term}`;
+      });
+      eqEl.textContent = eq + '  (z 為標準化特徵)';
+
+      // 權重係數視覺化長條圖
+      const maxAbs = Math.max(0.5, ...fitResult.weights.map(w => Math.abs(w)));
+      let zeroCount = 0;
+      chart.innerHTML = '';
+      fitResult.weights.forEach((w, i) => {
+        const isZero = Math.abs(w) < 1e-4;
+        if (isZero) zeroCount++;
+        const pct = Math.min(100, (Math.abs(w) / maxAbs) * 100);
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-2 text-xs';
+        row.innerHTML = `
+          <span class="w-8 font-mono font-semibold text-[#8C8071] dark:text-[#A89F92]">w${i + 1}</span>
+          <div class="flex-1 h-4 bg-[#F7F4EF] dark:bg-[#1A1C1E] rounded-full overflow-hidden border border-[#E5DFD5] dark:border-[#32363B] relative">
+            <div class="h-full rounded-full transition-all duration-150 ${w >= 0 ? 'bg-[#D98A6C]' : 'bg-[#6C8EA4]'}" style="width: ${pct.toFixed(1)}%"></div>
+          </div>
+          <span class="w-14 text-right font-mono ${isZero ? 'text-[#D98A6C] font-bold' : 'opacity-80'}">${isZero ? '0.00' : w.toFixed(2)}</span>
+        `;
+        chart.appendChild(row);
+      });
+      zeroBadge.textContent = zeroCount > 0 ? `已歸零: ${zeroCount} / ${degree}` : `非零權重: ${degree}`;
+    }
+
+    // ==========================================
+    // 6. 畫布繪製
+    // ==========================================
+    function render() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+
+      const isDark = document.documentElement.classList.contains('dark');
+      ctx.clearRect(0, 0, w, h);
+
+      // 背景格線
+      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(140,128,113,0.12)';
+      ctx.lineWidth = 1;
+      for (let g = -0.75; g <= 0.75; g += 0.25) {
+        const p1 = dataToScreen(g, -1);
+        const p2 = dataToScreen(g, 1);
+        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+        const q1 = dataToScreen(-1, g);
+        const q2 = dataToScreen(1, g);
+        ctx.beginPath(); ctx.moveTo(q1.sx, q1.sy); ctx.lineTo(q2.sx, q2.sy); ctx.stroke();
+      }
+      // X, Y 主軸
+      ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.18)' : 'rgba(140,128,113,0.32)';
+      ctx.lineWidth = 1.5;
+      const axX1 = dataToScreen(-1, 0), axX2 = dataToScreen(1, 0);
+      ctx.beginPath(); ctx.moveTo(axX1.sx, axX1.sy); ctx.lineTo(axX2.sx, axX2.sy); ctx.stroke();
+      const axY1 = dataToScreen(0, -1), axY2 = dataToScreen(0, 1);
+      ctx.beginPath(); ctx.moveTo(axY1.sx, axY1.sy); ctx.lineTo(axY2.sx, axY2.sy); ctx.stroke();
+
+      // 繪製 MSE 平方誤差方塊 與 殘差線
+      if (fitResult && points.length >= 2) {
+        if (showSquares) {
+          for (const p of points) {
+            const yHat = fitResult.predict(p.x);
+            const sp = dataToScreen(p.x, p.y);
+            const sh = dataToScreen(p.x, yHat);
+            const side = Math.abs(sh.sy - sp.sy);
+            const top = Math.min(sp.sy, sh.sy);
+            ctx.fillStyle = isDark ? 'rgba(217, 138, 108, 0.16)' : 'rgba(217, 138, 108, 0.18)';
+            ctx.strokeStyle = 'rgba(217, 138, 108, 0.45)';
+            ctx.lineWidth = 1;
+            ctx.fillRect(sp.sx, top, side, side);
+            ctx.strokeRect(sp.sx, top, side, side);
+          }
+        }
+        if (showResiduals) {
+          ctx.strokeStyle = isDark ? 'rgba(156, 176, 192, 0.7)' : 'rgba(108, 142, 164, 0.7)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 3]);
+          for (const p of points) {
+            const sp = dataToScreen(p.x, p.y);
+            const sh = dataToScreen(p.x, fitResult.predict(p.x));
+            ctx.beginPath();
+            ctx.moveTo(sp.sx, sp.sy);
+            ctx.lineTo(sh.sx, sh.sy);
+            ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+
+        // 繪製擬合曲線
+        ctx.beginPath();
+        ctx.strokeStyle = '#D98A6C';
+        ctx.lineWidth = 3;
+        const steps = 160;
+        for (let i = 0; i <= steps; i++) {
+          const x = -1 + (i / steps) * 2;
+          const y = fitResult.predict(x);
+          const s = dataToScreen(x, y);
+          if (i === 0) ctx.moveTo(s.sx, s.sy);
+          else ctx.lineTo(s.sx, s.sy);
+        }
+        ctx.stroke();
+      }
+
+      // 繪製資料點
+      for (const p of points) {
+        const s = dataToScreen(p.x, p.y);
+        ctx.beginPath();
+        ctx.arc(s.sx, s.sy, 6.2, 0, Math.PI * 2);
+        ctx.fillStyle = isDark ? '#9FC0D6' : '#4A6B82';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = isDark ? '#23262A' : '#FFFFFF';
+        ctx.stroke();
+      }
+    }
+
+    // ==========================================
+    // 7. UI 渲染與互動事件
+    // ==========================================
+    function renderNav() {
+      const nav = document.getElementById('modelNav');
+      nav.innerHTML = '';
+      Object.values(MODELS).forEach(m => {
+        const btn = document.createElement('button');
+        const active = m.id === currentModel;
+        btn.className = `px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+          active
+            ? 'bg-[#D98A6C] text-white shadow-sm'
+            : 'text-[#8C8071] dark:text-[#A89F92] hover:bg-[#EBF1F5] dark:hover:bg-[#2D353C]'
+        }`;
+        btn.textContent = m.short;
+        btn.onclick = () => switchModel(m.id);
+        nav.appendChild(btn);
+      });
+    }
+
+    function highlightPython(code) {
+      let esc = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      esc = esc.replace(/(#.*)/g, '<span class="tok-com">$1</span>');
+      esc = esc.replace(/\b(import|from|print|as)\b/g, '<span class="tok-kw">$1</span>');
+      esc = esc.replace(/('[^']*'|"[^"]*")/g, '<span class="tok-str">$1</span>');
+      return esc;
+    }
+
+    function switchModel(id) {
+      currentModel = id;
+      const m = MODELS[id];
+      renderNav();
+
+      document.getElementById('modelTitle').textContent = m.name;
+      document.getElementById('alphaGroup').classList.toggle('hidden', id === 'ols');
+      document.getElementById('theoryText').innerHTML = m.theory;
+      document.getElementById('theoryFormula').textContent = m.formula;
+      document.getElementById('theoryAnalogy').textContent = m.analogy;
+      document.getElementById('stepsList').innerHTML = m.steps
+        .map((s, i) => `<li class="flex gap-2.5"><span class="w-5 h-5 rounded-full bg-[#EBF1F5] dark:bg-[#2A3138] text-[#4A6B82] dark:text-[#9FC0D6] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">${i + 1}</span><span>${s}</span></li>`).join('');
+      document.getElementById('prosList').innerHTML = m.pros
+        .map(t => `<li class="flex gap-2.5"><span class="text-[#4A6B82] dark:text-[#9FC0D6] font-bold shrink-0">•</span><span>${t}</span></li>`).join('');
+      document.getElementById('consList').innerHTML = m.cons
+        .map(t => `<li class="flex gap-2.5"><span class="text-[#C47354] dark:text-[#E6A287] font-bold shrink-0">•</span><span>${t}</span></li>`).join('');
+      document.getElementById('codeBlock').innerHTML = highlightPython(m.code);
+      document.getElementById('copyBtnText').textContent = '一鍵複製';
+
+      updateModelAndRender();
+    }
+
+    // 畫布點擊與右鍵刪除
+    function deleteNearest(sx, sy) {
+      let minIdx = -1, minDist = 18;
+      points.forEach((p, i) => {
+        const s = dataToScreen(p.x, p.y);
+        const d = Math.hypot(s.sx - sx, s.sy - sy);
+        if (d < minDist) { minDist = d; minIdx = i; }
+      });
+      if (minIdx !== -1) {
+        points.splice(minIdx, 1);
+        updateModelAndRender();
+      }
+    }
+
+    canvas.addEventListener('click', e => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      if (interactionMode === 'del') {
+        deleteNearest(sx, sy);
+      } else {
+        const { x, y } = screenToData(sx, sy);
+        points.push({ x: clamp(x), y: clamp(y) });
+        updateModelAndRender();
+      }
+    });
+
+    canvas.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      deleteNearest(e.clientX - rect.left, e.clientY - rect.top);
+    });
+
+    // 新增 / 刪除模式按鈕
+    const modeAddBtn = document.getElementById('modeAdd');
+    const modeDelBtn = document.getElementById('modeDel');
+    modeAddBtn.onclick = () => {
+      interactionMode = 'add';
+      modeAddBtn.className = 'px-2.5 py-1 rounded-lg bg-[#D98A6C] text-white shadow-sm transition-all';
+      modeDelBtn.className = 'px-2.5 py-1 rounded-lg text-[#8C8071] dark:text-[#A89F92] hover:bg-[#EBF1F5] dark:hover:bg-[#32363B] transition-all';
+    };
+    modeDelBtn.onclick = () => {
+      interactionMode = 'del';
+      modeDelBtn.className = 'px-2.5 py-1 rounded-lg bg-[#C47354] text-white shadow-sm transition-all';
+      modeAddBtn.className = 'px-2.5 py-1 rounded-lg text-[#8C8071] dark:text-[#A89F92] hover:bg-[#EBF1F5] dark:hover:bg-[#32363B] transition-all';
+    };
+
+    // 預設資料集按鈕
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.onclick = () => loadPreset(btn.dataset.preset);
+    });
+
+    // 開關與滑桿
+    document.getElementById('toggleResiduals').onchange = e => { showResiduals = e.target.checked; render(); };
+    document.getElementById('toggleSquares').onchange = e => { showSquares = e.target.checked; render(); };
+    document.getElementById('degreeSlider').oninput = e => {
+      degree = parseInt(e.target.value, 10);
+      document.getElementById('degreeVal').textContent = `${degree} 階`;
+      updateModelAndRender();
+    };
+    document.getElementById('alphaSlider').oninput = e => {
+      alpha = Math.pow(10, parseFloat(e.target.value));
+      document.getElementById('alphaVal').textContent = alpha.toFixed(2);
+      updateModelAndRender();
+    };
+
+    // 一鍵複製程式碼 (相容 iFrame)
+    document.getElementById('copyCodeBtn').onclick = () => {
+      const ta = document.createElement('textarea');
+      ta.value = MODELS[currentModel].code;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        document.getElementById('copyBtnText').textContent = '已複製！';
+        setTimeout(() => { document.getElementById('copyBtnText').textContent = '一鍵複製'; }, 1800);
+      } catch (err) { console.error(err); }
+      document.body.removeChild(ta);
+    };
+
+    // 主題切換
+    document.getElementById('themeToggle').onclick = () => {
+      document.documentElement.classList.toggle('dark');
+      render();
+    };
+
+    // 小測驗渲染
+    const answered = {};
+    function renderQuiz() {
+      const container = document.getElementById('quizContainer');
+      container.innerHTML = '';
+      QUIZ.forEach((item, qi) => {
+        const card = document.createElement('div');
+        card.className = 'p-4 rounded-xl bg-[#FAF8F5] dark:bg-[#1D2024] border border-[#E5DFD5] dark:border-[#32363B] space-y-2.5';
+        const qTitle = document.createElement('div');
+        qTitle.className = 'text-sm font-semibold';
+        qTitle.textContent = item.q;
+        card.appendChild(qTitle);
+
+        const optsDiv = document.createElement('div');
+        optsDiv.className = 'grid grid-cols-1 sm:grid-cols-3 gap-2';
+        item.options.forEach((opt, oi) => {
+          const btn = document.createElement('button');
+          btn.className = 'text-left text-xs sm:text-sm px-3 py-2 rounded-lg border border-[#E5DFD5] dark:border-[#3A3E44] bg-white dark:bg-[#23262A] hover:bg-[#EBF1F5] dark:hover:bg-[#2D353C] transition-colors';
+          btn.textContent = opt;
+          btn.onclick = () => {
+            answered[qi] = (oi === item.answer);
+            optsDiv.querySelectorAll('button').forEach((b, bi) => {
+              b.className = 'text-left text-xs sm:text-sm px-3 py-2 rounded-lg border transition-colors ' +
+                (bi === item.answer
+                  ? 'bg-[#EBF1F5] dark:bg-[#2D3A45] border-[#4A6B82] text-[#2F2D2A] dark:text-[#EDE9E3] font-semibold'
+                  : bi === oi
+                    ? 'bg-[#FDF2EE] dark:bg-[#3F2B23] border-[#C47354] text-[#C47354]'
+                    : 'bg-white dark:bg-[#23262A] border-[#E5DFD5] dark:border-[#3A3E44] opacity-60');
+            });
+            fb.classList.remove('hidden');
+            fb.textContent = (oi === item.answer ? '✅ 答對了！' : '❌ 再想想看：') + item.explain;
+            const score = Object.values(answered).filter(Boolean).length;
+            document.getElementById('quizScore').textContent = `已答對 ${score} / ${QUIZ.length} 題`;
+          };
+          optsDiv.appendChild(btn);
+        });
+        card.appendChild(optsDiv);
+
+        const fb = document.createElement('div');
+        fb.className = 'hidden text-xs text-[#5E7080] dark:text-[#9CB0C0] pt-1';
+        card.appendChild(fb);
+        container.appendChild(card);
+      });
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('load', () => {
+      renderQuiz();
+      switchModel('ols');
+      loadPreset('curve');
+      resizeCanvas();
+    });
+  </script>
+</body>
+</html>

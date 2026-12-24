@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>監督式學習：分類模型互動式教學</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    .dark ::-webkit-scrollbar-thumb { background: #475569; }
+    /* Smooth canvas cursor */
+    #simCanvas {
+      cursor: crosshair;
+      touch-action: none;
+    }
+    /* Simple syntax highlighting */
+    .tok-kw { color: #c084fc; font-weight: 500; }
+    .tok-fn { color: #60a5fa; }
+    .tok-str { color: #4ade80; }
+    .tok-num { color: #fb923c; }
+    .tok-com { color: #94a3b8; font-style: italic; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-teal-500 flex items-center justify-center text-white font-bold shadow-sm shrink-0">
+          ML
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">監督式學習：分類模型互動式教學</h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">點擊畫布新增資料點 · 即時調整超參數 · 觀察決策邊界變化</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="themeToggle" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors" title="切換深色/淺色模式">
+          <svg id="sunIcon" class="w-5 h-5 hidden dark:block text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+          <svg id="moonIcon" class="w-5 h-5 block dark:hidden text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 模型切換導覽列 -->
+    <nav class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1.5 overflow-x-auto pb-2.5 pt-1" id="modelNav">
+      <!-- 由 JS 動態生成 -->
+    </nav>
+  </header>
+
+  <!-- 主要內容區 -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 w-full flex-1 space-y-6">
+
+    <!-- 區塊 1: 互動式運作模擬 -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+            <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+            區塊一 · 互動式模擬
+          </span>
+          <h2 id="modelTitle" class="text-xl font-bold mt-0.5">羅吉斯迴歸 (Logistic Regression)</h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-xl p-1 text-xs font-medium">
+            <button id="btnClass0" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white shadow-sm transition-all flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-white"></span> 類別 0 (藍)
+            </button>
+            <button id="btnClass1" class="px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-all flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span> 類別 1 (橘)
+            </button>
+          </div>
+          <button id="btnReset" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">重設預設資料</button>
+          <button id="btnRandom" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">產生隨機群集</button>
+          <button id="btnClear" class="px-3 py-1.5 text-xs font-medium rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors">清除畫布</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-0">
+        <!-- 左側 Canvas 區 -->
+        <div class="lg:col-span-8 p-4 sm:p-5 bg-slate-50/70 dark:bg-slate-950/50 flex flex-col items-center justify-center">
+          <div class="w-full max-w-[680px] aspect-[4/3] relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-inner bg-white dark:bg-slate-900">
+            <canvas id="simCanvas" class="w-full h-full block"></canvas>
+            <div class="absolute bottom-2.5 left-3 bg-white/85 dark:bg-slate-900/85 backdrop-blur px-2.5 py-1 rounded-lg text-[11px] text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700/80 pointer-events-none">
+              點擊畫布新增資料點 · <span id="canvasHint">觀察決策邊界即時變化</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右側超參數控制面板 -->
+        <div class="lg:col-span-4 p-5 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-5">
+          <div class="space-y-4">
+            <h3 class="text-sm font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+              <svg class="w-4 h-4 text-teal-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
+              超參數調整 (Hyperparameters)
+            </h3>
+            <div id="controlsContainer" class="space-y-4">
+              <!-- 由 JS 動態生成 -->
+            </div>
+          </div>
+
+          <!-- 即時指標卡片 -->
+          <div class="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+            <div class="grid grid-cols-2 gap-3">
+              <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-700/70">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">訓練準確率 (Accuracy)</div>
+                <div id="statAccuracy" class="text-2xl font-bold text-teal-600 dark:text-teal-400 mt-0.5">--%</div>
+              </div>
+              <div class="bg-slate-50 dark:bg-slate-800/70 rounded-xl p-3 border border-slate-200/70 dark:border-slate-700/70">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400" id="statExtraLabel">資料點總數</div>
+                <div id="statExtraValue" class="text-2xl font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">0</div>
+              </div>
+            </div>
+            <div class="text-xs text-slate-500 dark:text-slate-400 bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 rounded-xl p-3 leading-relaxed" id="modelStatNote">
+              提示：嘗試加入無法被直線分開的資料點，觀察模型如何處理。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 區塊 2: 核心原理與數學直覺 -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6">
+      <div class="mb-4">
+        <span class="text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">區塊二 · 核心原理與數學直覺</span>
+        <h3 class="text-lg font-bold mt-0.5">運作機制與關鍵公式</h3>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+        <div class="md:col-span-7 space-y-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300" id="theoryText">
+          <!-- JS 填充 -->
+        </div>
+        <div class="md:col-span-5 space-y-3">
+          <div class="bg-slate-900 text-slate-100 rounded-xl p-4 font-mono text-xs sm:text-sm leading-relaxed shadow-inner border border-slate-700" id="theoryFormula">
+            <!-- JS 填充 -->
+          </div>
+          <div class="bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 rounded-xl p-3.5 text-xs sm:text-sm text-amber-900 dark:text-amber-200 leading-relaxed" id="theoryAnalogy">
+            <!-- JS 填充 -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 區塊 3: 優點與缺點比較 -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200/80 dark:border-emerald-900/50 shadow-sm p-5">
+        <div class="flex items-center gap-2 mb-3">
+          <div class="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">✓</div>
+          <h3 class="text-base font-bold text-emerald-800 dark:text-emerald-300">優點與適用場景</h3>
+        </div>
+        <ul id="prosList" class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+          <!-- JS 填充 -->
+        </ul>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200/80 dark:border-rose-900/50 shadow-sm p-5">
+        <div class="flex items-center gap-2 mb-3">
+          <div class="w-7 h-7 rounded-lg bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold">✕</div>
+          <h3 class="text-base font-bold text-rose-800 dark:text-rose-300">缺點與注意事項</h3>
+        </div>
+        <ul id="consList" class="space-y-2.5 text-sm text-slate-600 dark:text-slate-300">
+          <!-- JS 填充 -->
+        </ul>
+      </div>
+    </section>
+
+    <!-- 區塊 4: Python 程式碼展示 -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">區塊四 · 實戰程式碼</span>
+          <h3 class="text-base font-bold">Python (Scikit-learn) 範例</h3>
+        </div>
+        <button id="copyCodeBtn" class="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-semibold transition-all flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+          <span id="copyBtnText">複製程式碼</span>
+        </button>
+      </div>
+      <div class="bg-slate-950 text-slate-100 p-5 overflow-x-auto text-xs sm:text-sm font-mono leading-relaxed">
+        <pre><code id="codeBlock"></code></pre>
+      </div>
+    </section>
+
+    <!-- 五大分類模型快速比較表 -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+        <span class="text-xs font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">總覽比較</span>
+        <h3 class="text-lg font-bold mt-0.5">五大分類模型快速比較表</h3>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 text-xs uppercase">
+            <tr>
+              <th class="px-5 py-3 font-semibold">模型名稱</th>
+              <th class="px-4 py-3 font-semibold">決策邊界</th>
+              <th class="px-4 py-3 font-semibold">需要特徵縮放？</th>
+              <th class="px-4 py-3 font-semibold">可解釋性</th>
+              <th class="px-4 py-3 font-semibold">計算速度</th>
+              <th class="px-4 py-3 font-semibold">抗雜訊能力</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-5 py-3 font-semibold text-indigo-600 dark:text-indigo-400">羅吉斯迴歸</td>
+              <td class="px-4 py-3">線性 (Linear)</td>
+              <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 text-xs">建議縮放</span></td>
+              <td class="px-4 py-3">極高 (權重直觀)</td>
+              <td class="px-4 py-3">極快</td>
+              <td class="px-4 py-3">中高 (加 L2)</td>
+            </tr>
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-5 py-3 font-semibold text-indigo-600 dark:text-indigo-400">決策樹</td>
+              <td class="px-4 py-3">非線性 (軸平行矩形)</td>
+              <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 text-xs">不需要</span></td>
+              <td class="px-4 py-3">極高 (規則樹狀圖)</td>
+              <td class="px-4 py-3">快</td>
+              <td class="px-4 py-3">低 (易過擬合)</td>
+            </tr>
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-5 py-3 font-semibold text-indigo-600 dark:text-indigo-400">隨機森林</td>
+              <td class="px-4 py-3">非線性 (多樹集成)</td>
+              <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 text-xs">不需要</span></td>
+              <td class="px-4 py-3">中 (可看特徵重要度)</td>
+              <td class="px-4 py-3">中等 (可平行化)</td>
+              <td class="px-4 py-3">極高</td>
+            </tr>
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-5 py-3 font-semibold text-indigo-600 dark:text-indigo-400">KNN</td>
+              <td class="px-4 py-3">非線性 (任意形狀)</td>
+              <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 text-xs">必須縮放</span></td>
+              <td class="px-4 py-3">高 (看鄰居即可)</td>
+              <td class="px-4 py-3">訓練快 / 預測慢</td>
+              <td class="px-4 py-3">中 (K 大較穩)</td>
+            </tr>
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+              <td class="px-5 py-3 font-semibold text-indigo-600 dark:text-indigo-400">SVM</td>
+              <td class="px-4 py-3">線性 / 非線性 (Kernel)</td>
+              <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-300 text-xs">必須縮放</span></td>
+              <td class="px-4 py-3">低 (高維核函數)</td>
+              <td class="px-4 py-3">中慢 (資料大時慢)</td>
+              <td class="px-4 py-3">高 (靠參數 C)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-slate-200 dark:border-slate-800 py-5 text-center text-xs text-slate-500 dark:text-slate-400">
+    監督式學習：分類模型互動式教學 · 純前端即時運算示範 (HTML5 Canvas + Vanilla JS)
+  </footer>
+
+  <script>
+    // ==========================================
+    // 1. 模型教學內容與元資料
+    // ==========================================
+    const MODELS = {
+      logreg: {
+        id: 'logreg',
+        name: '羅吉斯迴歸 (Logistic Regression)',
+        short: '羅吉斯迴歸',
+        hint: '觀察直線決策邊界與機率漸層',
+        theory: `
+          <p><strong>羅吉斯迴歸</strong>雖然名字裡有「迴歸」，但其實是最經典的<strong>二元分類演算法</strong>。它先將輸入特徵做線性組合，再透過 <strong>Sigmoid 函數</strong>將結果壓縮到 <code>0 ~ 1</code> 之間，作為樣本屬於類別 1 的機率。</p>
+          <p>當預測機率 <code>≥ 0.5</code> 時判定為類別 1，否則判定為類別 0。由於決策邊界位於 <code>wᵀx + b = 0</code>，因此它產生的一定是一條<strong>直線（超平面）</strong>。</p>
+          <p>加入 <strong>L2 正則化 (λ)</strong> 可以懲罰過大的權重，避免模型對少數異常點過度敏感。</p>
+        `,
+        formula: `z = w₁x₁ + w₂x₂ + b\nP(y=1|x) = σ(z) = 1 / (1 + e⁻ᶻ)\n\nLoss = -∑[ y·log(ŷ) + (1-y)·log(1-ŷ) ] + λ‖w‖²`,
+        analogy: `<strong>💡 生活類比：</strong>就像銀行審核信用卡。專員會把「收入、信用分數、負債」乘上不同權重加總，再換算成一個「核卡機率」，超過 50% 就通過！`,
+        pros: [
+          '訓練與預測速度極快，非常適合當作分類任務的基準模型 (Baseline)。',
+          '輸出的是<strong>校準過的機率值</strong>，方便依據業務需求調整判斷門檻。',
+          '權重係數具備極佳的可解釋性，能清楚知道每個特徵的正負影響力。',
+          '記憶體消耗低，適合部署在資源有限的邊緣裝置。'
+        ],
+        cons: [
+          '無法直接解決非線性可分問題（例如 XOR 或同心圓分佈）。',
+          '若特徵間存在高度共線性，權重可能會變得不穩定。',
+          '對離群值 (Outliers) 較敏感，通常需要事先標準化特徵。'
+        ],
+        code: `from sklearn.datasets import make_classification
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, classification_report
+
+# 1. 產生模擬資料並切分訓練集 / 測試集
+X, y = make_classification(n_samples=300, n_features=2, n_redundant=0, random_state=42)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# 2. 特徵標準化 (強烈建議)
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# 3. 建立並訓練羅吉斯迴歸模型 (C = 1/λ，越小正則化越強)
+model = LogisticRegression(C=1.0, max_iter=500)
+model.fit(X_train_scaled, y_train)
+
+# 4. 預測與評估
+y_pred = model.predict(X_test_scaled)
+print(f"準確率 (Accuracy): {accuracy_score(y_test, y_pred):.4f}")
+print(classification_report(y_test, y_pred))`
+      },
+      tree: {
+        id: 'tree',
+        name: '決策樹 (Decision Tree)',
+        short: '決策樹',
+        hint: '觀察與座標軸平行的階梯狀切分邊界',
+        theory: `
+          <p><strong>決策樹</strong>透過一連串「如果…那麼…」的條件判斷，將資料空間不斷地沿著單一特徵軸（垂直或水平）切分成更純淨的子區域。</p>
+          <p>每一次分裂都會選擇讓 <strong>Gini 不純度 (Gini Impurity)</strong> 下降最多的切分點。Gini 越接近 0，代表該區域內的資料幾乎都是同一類別。</p>
+          <p><strong>最大深度 (Max Depth)</strong> 控制樹可以問幾層問題：深度太小會「欠擬合」，太大則會記住雜訊造成「過擬合」。</p>
+        `,
+        formula: `Gini(D) = 1 - ∑ pᵢ²\n\n資訊增益 = Gini(父節點) - ∑ (nₖ / n) · Gini(子節點ₖ)`,
+        analogy: `<strong>💡 生活類比：</strong>就像「20 個問題猜人物」遊戲，每一題都把選項對半切開（是男生嗎？戴眼鏡嗎？），直到找出最純淨的答案。`,
+        pros: [
+          '模型結構如同流程圖，<strong>可解釋性極高</strong>，非技術人員也能一眼看懂。',
+          '<strong>不需要特徵縮放</strong>（標準化或正規化），對數值尺度不敏感。',
+          '能自然處理非線性關係與特徵之間的交互作用。',
+          '能同時處理數值型與類別型特徵。'
+        ],
+        cons: [
+          '非常容易<strong>過擬合 (Overfitting)</strong>，需要透過剪枝或限制最大深度控制。',
+          '穩定性差：資料只要稍微變動，整棵樹的分裂結構就可能完全改變。',
+          '決策邊界只能是與座標軸平行的矩形，擬合斜線邊界效率較差。'
+        ],
+        code: `from sklearn.datasets import make_moons
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, export_text
+from sklearn.metrics import accuracy_score
+
+# 1. 產生非線性資料並切分
+X, y = make_moons(n_samples=300, noise=0.2, random_state=42)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# 2. 建立決策樹模型 (使用 Gini 不純度與最大深度限制)
+model = DecisionTreeClassifier(criterion='gini', max_depth=3, random_state=42)
+model.fit(X_train, y_train)
+
+# 3. 預測與評估
+y_pred = model.predict(X_test)
+print(f"準確率 (Accuracy): {accuracy_score(y_test, y_pred):.4f}")
+
+# 4. 印出決策樹的判斷規則
+print(export_text(model, feature_names=['X1', 'X2']))`
+      },
+      rf: {
+        id: 'rf',
+        name: '隨機森林 (Random Forest)',
+        short: '隨機森林',
+        hint: '多棵決策樹投票整合，邊界更平滑穩健',
+        theory: `
+          <p><strong>隨機森林</strong>是集成學習 (Ensemble Learning) 中 <strong>Bagging</strong> 的代表。它會同時訓練許多棵決策樹，每棵樹都使用<strong>隨機抽樣 (Bootstrap)</strong> 的資料子集與隨機特徵來分裂。</p>
+          <p>預測時，所有樹木進行<strong>多數決投票</strong>。因為每棵樹犯的錯不同，平均或投票後能大幅降低單一決策樹的變異數 (Variance)，讓邊界更平滑且不易過擬合。</p>
+        `,
+        formula: `ŷ = mode{ h₁(x), h₂(x), ..., h_T(x) }\n\n(其中 T = n_estimators，每棵樹 hₜ 由 Bootstrap 樣本訓練)`,
+        analogy: `<strong>💡 生活類比：</strong>就像「群眾的智慧」或醫療會診。與其只聽一位醫生（單棵決策樹）的診斷，不如找 15 位背景略有不同的醫生共同投票，誤診率會大幅降低。`,
+        pros: [
+          '準確率高且極具穩健性，在多數表格資料競賽中表現優異。',
+          '透過集成大幅<strong>降低過擬合風險</strong>，對雜訊與離群值容忍度高。',
+          '不需要特徵縮放，也能提供「特徵重要性 (Feature Importance)」排序。',
+          '多棵樹之間彼此獨立，非常適合進行平行運算加速。'
+        ],
+        cons: [
+          '相較於單棵決策樹，<strong>模型體積大且可解釋性降低</strong>（較像黑盒子）。',
+          '樹的數量越多，預測時間與記憶體消耗就越高。',
+          '對外推 (Extrapolation) 能力較弱，無法預測訓練資料範圍外的極端值。'
+        ],
+        code: `from sklearn.datasets import make_moons
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score
+
+# 1. 產生非線性資料並切分
+X, y = make_moons(n_samples=300, noise=0.25, random_state=42)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# 2. 建立隨機森林 (n_estimators=樹木數量, max_depth=單樹最大深度)
+model = RandomForestClassifier(
+    n_estimators=100,
+    max_depth=4,
+    random_state=42,
+    n_jobs=-1  # 使用所有 CPU 核心加速
+)
+model.fit(X_train, y_train)
+
+# 3. 預測與評估
+y_pred = model.predict(X_test)
+print(f"準確率 (Accuracy): {accuracy_score(y_test, y_pred):.4f}")
+print("特徵重要性:", model.feature_importances_)`
+      },
+      knn: {
+        id: 'knn',
+        name: 'K 近鄰演算法 (K-Nearest Neighbors)',
+        short: 'KNN',
+        hint: '移動滑鼠到畫布上，即時查看最近的 K 個鄰居連線！',
+        theory: `
+          <p><strong>KNN</strong> 是一種最直覺的<strong>懶惰學習 (Lazy Learning)</strong> 演算法：它在訓練階段幾乎不做任何計算，只是單純把所有資料點記下來。</p>
+          <p>當要預測一個新點時，它會計算新點與所有訓練點的<strong>歐氏距離</strong>，找出最近的 <strong>K 個鄰居</strong>，以多數決決定類別。</p>
+          <p>K 值越小（例如 K=1），邊界越複雜且容易受雜訊干擾；K 值越大，邊界越平滑。</p>
+        `,
+        formula: `歐氏距離 d(p, q) = √[ (p₁ - q₁)² + (p₂ - q₂)² ]\n\nŷ = argmax_c ∑ I(yᵢ = c)   (i ∈ 最近的 K 個點)`,
+        analogy: `<strong>💡 生活類比：</strong>「物以類聚，近朱者赤」。如果你搬到一個新社區，想猜測你的消費習慣，最快的方法就是看離你最近的 K 個鄰居都是什麼類型！`,
+        pros: [
+          '概念極度簡單直觀，無須複雜的訓練過程即可直接使用。',
+          '天然支援<strong>多分類</strong>與極度複雜的非線性決策邊界。',
+          '有新資料加入時無須重新訓練整個模型，直接放進資料庫即可。'
+        ],
+        cons: [
+          '<strong>預測速度慢</strong>，資料量越大，每次預測需要計算的距離就越多。',
+          '對特徵尺度極度敏感，<strong>必須先進行特徵縮放</strong>。',
+          '在高維度資料下會面臨「維度災難 (Curse of Dimensionality)」，距離失去意義。'
+        ],
+        code: `from sklearn.datasets import make_moons
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import accuracy_score
+
+# 1. 產生資料並切分
+X, y = make_moons(n_samples=300, noise=0.2, random_state=42)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# 2. 特徵標準化 (KNN 必須做！)
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# 3. 建立 KNN 模型 (設定鄰居數 K=5)
+model = KNeighborsClassifier(n_neighbors=5, metric='euclidean')
+model.fit(X_train_scaled, y_train)
+
+# 4. 預測與評估
+y_pred = model.predict(X_test_scaled)
+print(f"準確率 (Accuracy): {accuracy_score(y_test, y_pred):.4f}")`
+      },
+      svm: {
+        id: 'svm',
+        name: '支援向量機 (SVM)',
+        short: 'SVM',
+        hint: '空心外圈標示的點就是決定邊界的「支援向量」',
+        theory: `
+          <p><strong>SVM</strong> 的核心目標是尋找一條能把兩類資料分開，且讓<strong>間隔 (Margin) 最大化</strong>的決策邊界。距離邊界最近的關鍵點稱為<strong>支援向量 (Support Vectors)</strong>。</p>
+          <p>參數 <strong>C</strong> 控制軟邊界容錯率：C 越大越不容許分類錯誤（邊界較緊）；C 越小越寬容雜訊。透過 <strong>RBF 高斯核函數</strong>，SVM 還能把資料隱式映射到高維度，輕鬆切分非線性分佈！</p>
+        `,
+        formula: `最大化間隔: min ½‖w‖² + C ∑ max(0, 1 - yᵢ(wᵀxᵢ + b))\n\nRBF 核函數: K(x, x') = exp( -γ ‖x - x'‖² )`,
+        analogy: `<strong>💡 生活類比：</strong>就像在兩排敵對陣營中間鋪設一條<strong>最寬的緩衝馬路</strong>。只靠站在最前線的那幾位士兵（支援向量）就足以決定這條馬路的位置與寬度！`,
+        pros: [
+          '在<strong>高維度空間</strong>（如文字分類、基因資料）表現非常出色。',
+          '只依賴少數支援向量，對非支援向量點的變動不敏感，泛化能力強。',
+          '透過 Kernel Trick（如 RBF 核）能靈活處理各種複雜的非線性邊界。'
+        ],
+        cons: [
+          '資料量非常大時，訓練時間與記憶體消耗會急遽上升。',
+          '<strong>必須進行特徵縮放</strong>，且超參數 C 與 Gamma 需要仔細調整。',
+          '預設不直接輸出機率值（需額外透過 Platt Scaling 估計）。'
+        ],
+        code: `from sklearn.datasets import make_circles
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score
+
+# 1. 產生同心圓非線性資料
+X, y = make_circles(n_samples=300, factor=0.5, noise=0.1, random_state=42)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# 2. 特徵標準化 (SVM 必須做！)
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# 3. 建立 RBF 核 SVM 模型 (調整 C 與 gamma)
+model = SVC(kernel='rbf', C=1.0, gamma='scale', random_state=42)
+model.fit(X_train_scaled, y_train)
+
+# 4. 預測與評估
+y_pred = model.predict(X_test_scaled)
+print(f"準確率 (Accuracy): {accuracy_score(y_test, y_pred):.4f}")
+print(f"支援向量數量: {len(model.support_vectors_)}")`
+      }
+    };
+
+    // ==========================================
+    // 2. 狀態管理與畫布初始化
+    // ==========================================
+    let currentModel = 'logreg';
+    let currentClass = 0; // 0: Blue, 1: Orange
+    let points = [];      // [{x: -1..1, y: -1..1, label: 0|1}]
+    let mousePos = null;  // {x, y} in data space [-1, 1]
+    let supportVectorIndices = new Set();
+
+    const params = {
+      logreg: { lr: 0.4, reg: 0.05, iters: 150 },
+      tree:   { maxDepth: 3 },
+      rf:     { nTrees: 7, maxDepth: 3 },
+      knn:    { k: 5 },
+      svm:    { kernel: 'rbf', C: 2.0, gamma: 2.5 }
+    };
+
+    let trainedModel = null;
+
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      render();
+    }
+
+    function dataToScreen(x, y) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      return {
+        sx: ((x + 1) / 2) * w,
+        sy: ((1 - y) / 2) * h
+      };
+    }
+
+    function screenToData(sx, sy) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      return {
+        x: (sx / w) * 2 - 1,
+        y: 1 - (sy / h) * 2
+      };
+    }
+
+    // 產生預設資料
+    function loadDefaultData(modelId) {
+      points = [];
+      const rand = () => (Math.random() - 0.5) * 0.42;
+      if (modelId === 'svm') {
+        // 同心圓示範 RBF
+        for (let i = 0; i < 20; i++) {
+          const a = (i / 20) * Math.PI * 2;
+          const r = 0.25 + (Math.random() - 0.5) * 0.14;
+          points.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, label: 0 });
+        }
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          const r = 0.68 + (Math.random() - 0.5) * 0.16;
+          points.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, label: 1 });
+        }
+      } else if (modelId === 'tree' || modelId === 'rf') {
+        // 交錯群集
+        for (let i = 0; i < 16; i++) points.push({ x: -0.45 + rand(), y: 0.35 + rand(), label: 0 });
+        for (let i = 0; i < 14; i++) points.push({ x: 0.45 + rand(), y: -0.35 + rand(), label: 0 });
+        for (let i = 0; i < 16; i++) points.push({ x: 0.42 + rand(), y: 0.38 + rand(), label: 1 });
+        for (let i = 0; i < 14; i++) points.push({ x: -0.42 + rand(), y: -0.38 + rand(), label: 1 });
+      } else {
+        // 經典線性可分 + 少許邊界雜訊
+        for (let i = 0; i < 22; i++) points.push({ x: -0.4 + rand() * 1.1, y: -0.25 + rand() * 1.1, label: 0 });
+        for (let i = 0; i < 22; i++) points.push({ x: 0.4 + rand() * 1.1, y: 0.25 + rand() * 1.1, label: 1 });
+      }
+      retrainAndRender();
+    }
+
+    function generateRandomClusters() {
+      points = [];
+      const cx0 = (Math.random() - 0.5) * 0.8;
+      const cy0 = (Math.random() - 0.5) * 0.8;
+      const cx1 = -cx0 + (Math.random() - 0.5) * 0.25;
+      const cy1 = -cy0 + (Math.random() - 0.5) * 0.25;
+      for (let i = 0; i < 22; i++) {
+        points.push({ x: clamp(cx0 + (Math.random() - 0.5) * 0.7), y: clamp(cy0 + (Math.random() - 0.5) * 0.7), label: 0 });
+        points.push({ x: clamp(cx1 + (Math.random() - 0.5) * 0.7), y: clamp(cy1 + (Math.random() - 0.5) * 0.7), label: 1 });
+      }
+      retrainAndRender();
+    }
+
+    function clamp(v) { return Math.max(-0.95, Math.min(0.95, v)); }
+
+    // ==========================================
+    // 3. 純 JavaScript 分類演算法實作
+    // ==========================================
+    const sigmoid = z => 1 / (1 + Math.exp(-Math.max(-20, Math.min(20, z))));
+
+    // 3.1 Logistic Regression (Gradient Descent + L2)
+    function trainLogReg(data, p) {
+      let w1 = 0, w2 = 0, b = 0;
+      const n = data.length;
+      if (n === 0) return () => 0.5;
+      for (let it = 0; it < p.iters; it++) {
+        let dw1 = 0, dw2 = 0, db = 0;
+        for (const pt of data) {
+          const z = w1 * pt.x + w2 * pt.y + b;
+          const err = sigmoid(z) - pt.label;
+          dw1 += err * pt.x;
+          dw2 += err * pt.y;
+          db += err;
+        }
+        w1 -= p.lr * (dw1 / n + p.reg * w1);
+        w2 -= p.lr * (dw2 / n + p.reg * w2);
+        b  -= p.lr * (db / n);
+      }
+      return (x, y) => sigmoid(w1 * x + w2 * y + b);
+    }
+
+    // 3.2 Decision Tree (Gini Impurity)
+    function gini(subset) {
+      if (subset.length === 0) return 0;
+      let c1 = 0;
+      for (const pt of subset) c1 += pt.label;
+      const p1 = c1 / subset.length;
+      const p0 = 1 - p1;
+      return 1 - (p0 * p0 + p1 * p1);
+    }
+
+    function buildTree(subset, depth, maxDepth, randomFeatureSubset = false) {
+      if (subset.length === 0) return { leaf: true, prob: 0.5 };
+      const sum1 = subset.reduce((a, b) => a + b.label, 0);
+      const prob = sum1 / subset.length;
+      if (depth >= maxDepth || subset.length <= 2 || prob === 0 || prob === 1) {
+        return { leaf: true, prob };
+      }
+
+      const parentGini = gini(subset);
+      let bestGain = 0;
+      let bestFeat = null;
+      let bestThresh = null;
+      let bestLeft = null, bestRight = null;
+
+      const feats = randomFeatureSubset && Math.random() < 0.35
+        ? [Math.random() < 0.5 ? 'x' : 'y']
+        : ['x', 'y'];
+
+      for (const feat of feats) {
+        const vals = subset.map(d => d[feat]).sort((a, b) => a - b);
+        const step = Math.max(1, Math.floor(vals.length / 10));
+        for (let i = 0; i < vals.length - 1; i += step) {
+          const thresh = (vals[i] + vals[i + 1]) / 2;
+          const left = [], right = [];
+          for (const pt of subset) {
+            if (pt[feat] <= thresh) left.push(pt);
+            else right.push(pt);
+          }
+          if (left.length === 0 || right.length === 0) continue;
+          const gain = parentGini - ((left.length / subset.length) * gini(left) + (right.length / subset.length) * gini(right));
+          if (gain > bestGain) {
+            bestGain = gain;
+            bestFeat = feat;
+            bestThresh = thresh;
+            bestLeft = left;
+            bestRight = right;
+          }
+        }
+      }
+
+      if (!bestFeat) return { leaf: true, prob };
+      return {
+        leaf: false,
+        feat: bestFeat,
+        thresh: bestThresh,
+        left: buildTree(bestLeft, depth + 1, maxDepth, randomFeatureSubset),
+        right: buildTree(bestRight, depth + 1, maxDepth, randomFeatureSubset)
+      };
+    }
+
+    function predictTree(node, x, y) {
+      if (node.leaf) return node.prob;
+      return (node.feat === 'x' ? x : y) <= node.thresh
+        ? predictTree(node.left, x, y)
+        : predictTree(node.right, x, y);
+    }
+
+    function trainDecisionTree(data, p) {
+      if (data.length === 0) return () => 0.5;
+      const root = buildTree(data, 0, p.maxDepth, false);
+      return (x, y) => predictTree(root, x, y);
+    }
+
+    // 3.3 Random Forest (Bagging of Decision Trees)
+    function trainRandomForest(data, p) {
+      if (data.length === 0) return () => 0.5;
+      const trees = [];
+      for (let t = 0; t < p.nTrees; t++) {
+        const boot = [];
+        for (let i = 0; i < data.length; i++) {
+          boot.push(data[Math.floor(Math.random() * data.length)]);
+        }
+        trees.push(buildTree(boot, 0, p.maxDepth, true));
+      }
+      return (x, y) => {
+        let sum = 0;
+        for (const tr of trees) sum += predictTree(tr, x, y);
+        return sum / trees.length;
+      };
+    }
+
+    // 3.4 KNN
+    function trainKNN(data, p) {
+      if (data.length === 0) return () => 0.5;
+      const k = Math.min(p.k, data.length);
+      return (x, y) => {
+        const dists = data.map(pt => ({
+          d: (pt.x - x) ** 2 + (pt.y - y) ** 2,
+          label: pt.label
+        }));
+        dists.sort((a, b) => a.d - b.d);
+        let sum = 0;
+        for (let i = 0; i < k; i++) sum += dists[i].label;
+        return sum / k;
+      };
+    }
+
+    // 3.5 SVM (Sub-gradient / Kernel Perceptron-like Dual Optimizer for real-time visual clarity)
+    function trainSVM(data, p) {
+      supportVectorIndices = new Set();
+      const n = data.length;
+      if (n === 0) return () => 0.5;
+
+      const y = data.map(pt => pt.label === 1 ? 1 : -1);
+      if (p.kernel === 'linear') {
+        let w1 = 0, w2 = 0, b = 0;
+        const lr = 0.05;
+        const lambda = 1 / (p.C * 10);
+        for (let ep = 0; ep < 250; ep++) {
+          for (let i = 0; i < n; i++) {
+            const pt = data[i];
+            const margin = y[i] * (w1 * pt.x + w2 * pt.y + b);
+            if (margin < 1) {
+              w1 = w1 - lr * (lambda * w1 - y[i] * pt.x);
+              w2 = w2 - lr * (lambda * w2 - y[i] * pt.y);
+              b  = b  + lr * y[i];
+            } else {
+              w1 = w1 - lr * lambda * w1;
+              w2 = w2 - lr * lambda * w2;
+            }
+          }
+        }
+        // 標記靠近 margin 的點為支援向量
+        for (let i = 0; i < n; i++) {
+          const margin = y[i] * (w1 * data[i].x + w2 * data[i].y + b);
+          if (margin <= 1.15) supportVectorIndices.add(i);
+        }
+        return (x, yv) => sigmoid((w1 * x + w2 * yv + b) * 1.8);
+      } else {
+        // RBF Kernel Dual Coordinate Ascent (simplified SMO-style)
+        const gamma = p.gamma;
+        const C = p.C;
+        const K = (a, b) => Math.exp(-gamma * ((a.x - b.x) ** 2 + (a.y - b.y) ** 2));
+        const alpha = new Array(n).fill(0);
+        let b = 0;
+        for (let ep = 0; ep < 18; ep++) {
+          for (let i = 0; i < n; i++) {
+            let f = b;
+            for (let j = 0; j < n; j++) {
+              if (alpha[j] > 0) f += alpha[j] * y[j] * K(data[j], data[i]);
+            }
+            const Ei = f - y[i];
+            if ((y[i] * Ei < -0.05 && alpha[i] < C) || (y[i] * Ei > 0.05 && alpha[i] > 0)) {
+              const step = -y[i] * Ei * 0.6;
+              const oldAlpha = alpha[i];
+              alpha[i] = Math.max(0, Math.min(C, alpha[i] + step));
+              const dAlpha = alpha[i] - oldAlpha;
+              b -= dAlpha * y[i] * 0.3;
+            }
+          }
+        }
+        for (let i = 0; i < n; i++) {
+          if (alpha[i] > 0.01) supportVectorIndices.add(i);
+        }
+        return (x, yv) => {
+          let f = b;
+          const pt = { x, y: yv };
+          for (let i = 0; i < n; i++) {
+            if (alpha[i] > 0) f += alpha[i] * y[i] * K(data[i], pt);
+          }
+          return sigmoid(f * 2.2);
+        };
+      }
+    }
+
+    function retrainAndRender() {
+      supportVectorIndices = new Set();
+      if (currentModel === 'logreg') trainedModel = trainLogReg(points, params.logreg);
+      else if (currentModel === 'tree') trainedModel = trainDecisionTree(points, params.tree);
+      else if (currentModel === 'rf') trainedModel = trainRandomForest(points, params.rf);
+      else if (currentModel === 'knn') trainedModel = trainKNN(points, params.knn);
+      else if (currentModel === 'svm') trainedModel = trainSVM(points, params.svm);
+
+      updateStats();
+      render();
+    }
+
+    function updateStats() {
+      const accEl = document.getElementById('statAccuracy');
+      const extraLabel = document.getElementById('statExtraLabel');
+      const extraValue = document.getElementById('statExtraValue');
+      const noteEl = document.getElementById('modelStatNote');
+
+      if (points.length === 0 || !trainedModel) {
+        accEl.textContent = '--%';
+      } else {
+        let correct = 0;
+        for (const pt of points) {
+          const pred = trainedModel(pt.x, pt.y) >= 0.5 ? 1 : 0;
+          if (pred === pt.label) correct++;
+        }
+        accEl.textContent = `${Math.round((correct / points.length) * 100)}%`;
+      }
+
+      if (currentModel === 'svm') {
+        extraLabel.textContent = '支援向量數量';
+        extraValue.textContent = supportVectorIndices.size;
+        noteEl.textContent = '畫布上帶有黑色/白色雙層外圈的點即為「支援向量」，它們決定了決策邊界的位置。';
+      } else if (currentModel === 'knn') {
+        extraLabel.textContent = '目前鄰居數 (K)';
+        extraValue.textContent = params.knn.k;
+        noteEl.textContent = '試著將滑鼠移到畫布上任何位置，程式會即時繪製到最近 K 個點的連線！';
+      } else if (currentModel === 'tree') {
+        extraLabel.textContent = '最大深度 (Depth)';
+        extraValue.textContent = params.tree.maxDepth;
+        noteEl.textContent = '深度越深，矩形切分越細碎，容易記住雜訊導致過擬合。';
+      } else if (currentModel === 'rf') {
+        extraLabel.textContent = '決策樹數量';
+        extraValue.textContent = params.rf.nTrees;
+        noteEl.textContent = '多棵樹共同投票能有效平滑邊界，減少單一決策樹的過度敏感。';
+      } else {
+        extraLabel.textContent = '資料點總數';
+        extraValue.textContent = points.length;
+        noteEl.textContent = '羅吉斯迴歸會輸出平滑的機率漸層，調整正則化強度可觀察權重收縮效果。';
+      }
+    }
+
+    // ==========================================
+    // 4. 畫布繪製 (Decision Boundary + Points)
+    // ==========================================
+    function render() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w === 0 || h === 0) return;
+
+      const isDark = document.documentElement.classList.contains('dark');
+      ctx.clearRect(0, 0, w, h);
+
+      // 繪製決策邊界網格
+      if (trainedModel && points.length > 0) {
+        const res = 6; // 網格解析度 (越小越精細)
+        for (let sy = 0; sy < h; sy += res) {
+          for (let sx = 0; sx < w; sx += res) {
+            const { x, y } = screenToData(sx + res / 2, sy + res / 2);
+            const p1 = trainedModel(x, y); // 0 ~ 1
+            // Blue (59, 130, 246) <-> Orange (249, 115, 22)
+            const r = Math.round(59 + (249 - 59) * p1);
+            const g = Math.round(130 + (115 - 130) * p1);
+            const b = Math.round(246 + (22 - 246) * p1);
+            const distFromEdge = Math.abs(p1 - 0.5) * 2;
+            const alpha = isDark ? (0.14 + distFromEdge * 0.28) : (0.12 + distFromEdge * 0.24);
+            ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+            ctx.fillRect(sx, sy, res, res);
+          }
+        }
+      }
+
+      // 淡色座標格線
+      ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(100,116,139,0.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
+      ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+      ctx.stroke();
+
+      // KNN 滑鼠懸停連線效果
+      if (currentModel === 'knn' && mousePos && points.length > 0) {
+        const k = Math.min(params.knn.k, points.length);
+        const dists = points.map((pt, idx) => ({
+          pt,
+          d: (pt.x - mousePos.x) ** 2 + (pt.y - mousePos.y) ** 2
+        })).sort((a, b) => a.d - b.d).slice(0, k);
+
+        const mScreen = dataToScreen(mousePos.x, mousePos.y);
+        for (const item of dists) {
+          const ps = dataToScreen(item.pt.x, item.pt.y);
+          ctx.beginPath();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = item.pt.label === 0 ? 'rgba(37,99,235,0.85)' : 'rgba(234,88,12,0.85)';
+          ctx.lineWidth = 2;
+          ctx.moveTo(mScreen.sx, mScreen.sy);
+          ctx.lineTo(ps.sx, ps.sy);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(mScreen.sx, mScreen.sy, 5, 0, Math.PI * 2);
+        ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
+        ctx.fill();
+      }
+
+      // 繪製資料點
+      points.forEach((pt, idx) => {
+        const { sx, sy } = dataToScreen(pt.x, pt.y);
+        // SVM 支援向量外圈
+        if (currentModel === 'svm' && supportVectorIndices.has(idx)) {
+          ctx.beginPath();
+          ctx.arc(sx, sy, 10.5, 0, Math.PI * 2);
+          ctx.strokeStyle = isDark ? '#f8fafc' : '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(sx, sy, 6.2, 0, Math.PI * 2);
+        ctx.fillStyle = pt.label === 0 ? '#2563eb' : '#f97316';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+      });
+    }
+
+    // ==========================================
+    // 5. UI 動態渲染 (導覽列、控制面板、程式碼)
+    // ==========================================
+    function renderNav() {
+      const nav = document.getElementById('modelNav');
+      nav.innerHTML = '';
+      Object.values(MODELS).forEach(m => {
+        const btn = document.createElement('button');
+        const active = m.id === currentModel;
+        btn.className = `px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+          active
+            ? 'bg-indigo-600 text-white shadow-sm'
+            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`;
+        btn.textContent = m.short;
+        btn.onclick = () => switchModel(m.id);
+        nav.appendChild(btn);
+      });
+    }
+
+    function createSlider({ label, value, min, max, step, displayVal, onChange }) {
+      const wrap = document.createElement('div');
+      wrap.className = 'space-y-1.5';
+      wrap.innerHTML = `
+        <div class="flex justify-between text-xs font-medium">
+          <span class="text-slate-600 dark:text-slate-300">${label}</span>
+          <span class="font-mono font-semibold text-indigo-600 dark:text-indigo-400" data-val>${displayVal ?? value}</span>
+        </div>
+        <input type="range" min="${min}" max="${max}" step="${step}" value="${value}"
+          class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-600">
+      `;
+      const input = wrap.querySelector('input');
+      const valEl = wrap.querySelector('[data-val]');
+      input.addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        valEl.textContent = v;
+        onChange(v);
+      });
+      return wrap;
+    }
+
+    function renderControls() {
+      const c = document.getElementById('controlsContainer');
+      c.innerHTML = '';
+      if (currentModel === 'logreg') {
+        c.appendChild(createSlider({
+          label: '學習率 (Learning Rate)', value: params.logreg.lr, min: 0.05, max: 1.5, step: 0.05,
+          onChange: v => { params.logreg.lr = v; retrainAndRender(); }
+        }));
+        c.appendChild(createSlider({
+          label: 'L2 正則化強度 (λ)', value: params.logreg.reg, min: 0, max: 0.5, step: 0.01,
+          onChange: v => { params.logreg.reg = v; retrainAndRender(); }
+        }));
+        c.appendChild(createSlider({
+          label: '迭代次數 (Iterations)', value: params.logreg.iters, min: 10, max: 500, step: 10,
+          onChange: v => { params.logreg.iters = v; retrainAndRender(); }
+        }));
+      } else if (currentModel === 'tree') {
+        c.appendChild(createSlider({
+          label: '最大深度 (Max Depth)', value: params.tree.maxDepth, min: 1, max: 5, step: 1,
+          onChange: v => { params.tree.maxDepth = v; retrainAndRender(); }
+        }));
+      } else if (currentModel === 'rf') {
+        c.appendChild(createSlider({
+          label: '樹的數量 (n_estimators)', value: params.rf.nTrees, min: 3, max: 15, step: 1,
+          onChange: v => { params.rf.nTrees = v; retrainAndRender(); }
+        }));
+        c.appendChild(createSlider({
+          label: '最大深度 (Max Depth)', value: params.rf.maxDepth, min: 1, max: 4, step: 1,
+          onChange: v => { params.rf.maxDepth = v; retrainAndRender(); }
+        }));
+      } else if (currentModel === 'knn') {
+        c.appendChild(createSlider({
+          label: '鄰居數量 (K)', value: params.knn.k, min: 1, max: 15, step: 1,
+          onChange: v => { params.knn.k = v; retrainAndRender(); }
+        }));
+      } else if (currentModel === 'svm') {
+        // 核函數選擇
+        const kDiv = document.createElement('div');
+        kDiv.className = 'space-y-1.5';
+        kDiv.innerHTML = `<div class="text-xs font-medium text-slate-600 dark:text-slate-300">核函數 (Kernel)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button data-k="linear" class="py-1.5 rounded-lg text-xs font-semibold border transition-all ${params.svm.kernel === 'linear' ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">Linear (線性)</button>
+            <button data-k="rbf" class="py-1.5 rounded-lg text-xs font-semibold border transition-all ${params.svm.kernel === 'rbf' ? 'bg-indigo-600 text-white border-indigo-600' : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'}">RBF (高斯核)</button>
+          </div>`;
+        kDiv.querySelectorAll('button').forEach(b => {
+          b.onclick = () => {
+            params.svm.kernel = b.dataset.k;
+            renderControls();
+            retrainAndRender();
+          };
+        });
+        c.appendChild(kDiv);
+
+        c.appendChild(createSlider({
+          label: '正則化參數 C (軟邊界容錯)', value: params.svm.C, min: 0.2, max: 10, step: 0.2,
+          onChange: v => { params.svm.C = v; retrainAndRender(); }
+        }));
+        if (params.svm.kernel === 'rbf') {
+          c.appendChild(createSlider({
+            label: 'RBF Gamma (影響範圍)', value: params.svm.gamma, min: 0.5, max: 8, step: 0.25,
+            onChange: v => { params.svm.gamma = v; retrainAndRender(); }
+          }));
+        }
+      }
+    }
+
+    // 簡易 Python 語法高亮
+    function highlightPython(code) {
+      let esc = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      esc = esc.replace(/(#.*)/g, '<span class="tok-com">$1</span>');
+      esc = esc.replace(/\b(from|import|print|return|if|else|for|in)\b/g, '<span class="tok-kw">$1</span>');
+      esc = esc.replace(/('[^']*'|"[^"]*")/g, '<span class="tok-str">$1</span>');
+      return esc;
+    }
+
+    function renderContent() {
+      const m = MODELS[currentModel];
+      document.getElementById('modelTitle').textContent = m.name;
+      document.getElementById('canvasHint').textContent = m.hint;
+      document.getElementById('theoryText').innerHTML = m.theory;
+      document.getElementById('theoryFormula').textContent = m.formula;
+      document.getElementById('theoryAnalogy').innerHTML = m.analogy;
+
+      document.getElementById('prosList').innerHTML = m.pros
+        .map(t => `<li class="flex gap-2.5"><span class="text-emerald-500 font-bold shrink-0">•</span><span>${t}</span></li>`).join('');
+      document.getElementById('consList').innerHTML = m.cons
+        .map(t => `<li class="flex gap-2.5"><span class="text-rose-500 font-bold shrink-0">•</span><span>${t}</span></li>`).join('');
+
+      document.getElementById('codeBlock').innerHTML = highlightPython(m.code);
+      document.getElementById('copyBtnText').textContent = '複製程式碼';
+    }
+
+    function switchModel(id) {
+      currentModel = id;
+      renderNav();
+      renderControls();
+      renderContent();
+      loadDefaultData(id);
+    }
+
+    // ==========================================
+    // 6. 事件綁定
+    // ==========================================
+    canvas.addEventListener('click', e => {
+      const rect = canvas.getBoundingClientRect();
+      const { x, y } = screenToData(e.clientX - rect.left, e.clientY - rect.top);
+      points.push({ x: clamp(x), y: clamp(y), label: currentClass });
+      retrainAndRender();
+    });
+
+    canvas.addEventListener('mousemove', e => {
+      const rect = canvas.getBoundingClientRect();
+      mousePos = screenToData(e.clientX - rect.left, e.clientY - rect.top);
+      if (currentModel === 'knn') render();
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      mousePos = null;
+      if (currentModel === 'knn') render();
+    });
+
+    // 切換新增類別按鈕
+    const btnC0 = document.getElementById('btnClass0');
+    const btnC1 = document.getElementById('btnClass1');
+    btnC0.onclick = () => {
+      currentClass = 0;
+      btnC0.className = 'px-3 py-1.5 rounded-lg bg-blue-600 text-white shadow-sm transition-all flex items-center gap-1.5';
+      btnC1.className = 'px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-all flex items-center gap-1.5';
+    };
+    btnC1.onclick = () => {
+      currentClass = 1;
+      btnC1.className = 'px-3 py-1.5 rounded-lg bg-orange-500 text-white shadow-sm transition-all flex items-center gap-1.5';
+      btnC0.className = 'px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-all flex items-center gap-1.5';
+    };
+
+    document.getElementById('btnReset').onclick = () => loadDefaultData(currentModel);
+    document.getElementById('btnRandom').onclick = () => generateRandomClusters();
+    document.getElementById('btnClear').onclick = () => { points = []; retrainAndRender(); };
+
+    // 複製程式碼 (使用相容性最高的 execCommand)
+    document.getElementById('copyCodeBtn').onclick = () => {
+      const text = MODELS[currentModel].code;
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        document.getElementById('copyBtnText').textContent = '已複製！';
+        setTimeout(() => {
+          document.getElementById('copyBtnText').textContent = '複製程式碼';
+        }, 1800);
+      } catch (err) {
+        console.error(err);
+      }
+      document.body.removeChild(ta);
+    };
+
+    // 深淺色切換
+    document.getElementById('themeToggle').onclick = () => {
+      document.documentElement.classList.toggle('dark');
+      render();
+    };
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('load', () => {
+      switchModel('logreg');
+      resizeCanvas();
+    });
+  </script>
+</body>
+</html>
